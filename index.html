@@ -96,9 +96,18 @@ const CFG = {
 const CHAIR_STATUS = ["תקין","דורש תיקון","אצל איש מקצוע","לא שמיש","לפח"];
 const REPORT_STATUS = ["פתוח","בטיפול","אצל איש מקצוע","ממתין לחלק","טופל"];
 const KINDS = ["פנצ'ר","חסר אוויר","רצועה","גלגל","שלדה","כרית","בקשה","אחר"];
-const WIDTHS = ["ת","א","ב","ג","ד","ה","ו"];
-const HEIGHTS = ["נמוך מאוד","נמוך","רגיל"];
-const TILTS = ["קדימה","ישר","אחורה מעט","אחורה"];
+const BUILTIN = ["wheel_size","width","height","tilt","rear_wheels","body_strap","leg_strap","frame_color","marking"];
+const DEFAULT_FIELDS = [
+  {key:"wheel_size",label:"גודל גלגל",options:"22,23,24,25,26,27,25-590",sort:10},
+  {key:"width",label:"רוחב",options:"ת,א,ב,ג,ד,ה,ו",sort:20},
+  {key:"height",label:"גובה",options:"נמוך מאוד,נמוך,רגיל",sort:30},
+  {key:"tilt",label:"זווית",options:"קדימה,ישר,אחורה מעט,אחורה",sort:40},
+  {key:"rear_wheels",label:"גלגלים אחוריים",options:"1,2",sort:50},
+  {key:"body_strap",label:"רצועת גוף",options:"יש,חסר",sort:60},
+  {key:"leg_strap",label:"רצועת רגליים",options:"יש,חסר",sort:70},
+  {key:"frame_color",label:"צבע שלדה",options:"אפור,שחור,כחול,ירוק,כתום",sort:80},
+  {key:"marking",label:"איך מזהים אותו",options:"",sort:90},
+].map(f=>Object.assign({hidden:false,builtin:true},f));
 
 /* ---------- data layer (Supabase REST, no library) ---------- */
 let session = null;
@@ -148,7 +157,7 @@ async function upload(folder,file){
 }
 
 /* ---------- state ---------- */
-const S = {chairs:[],reports:[],stock:[],players:[],loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
+const S = {chairs:[],reports:[],stock:[],players:[],fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
 const isAdmin = () => !!session;
 async function load(){
   const [chairs,reports,stock,players] = await Promise.all([
@@ -157,9 +166,13 @@ async function load(){
     rest("inventory?select=*&order=sort.asc,item.asc"),
     rest("players?select=*&order=name.asc"),
   ]);
+  const fields = await rest("chair_fields?select=*&order=sort.asc").catch(()=>null);
+  if (fields && fields.length){ S.fields = fields; S.fieldsDb = true; }
   chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
   Object.assign(S,{chairs,reports,stock,players,loaded:true});
 }
+const shownFields = () => S.fields.filter(f=>!f.hidden);
+function fval(c,f){ const v = BUILTIN.includes(f.key) ? c[f.key] : (c.extra||{})[f.key]; return v==null || v==="" ? null : String(v); }
 const openReports = id => S.reports.filter(r=>r.status!=="טופל" && (id===undefined || r.chair_id===id));
 function chairDot(c){
   if (c.status==="לפח") return "d-gray";
@@ -193,7 +206,7 @@ const fmtDate = s => { const d = new Date(s); return d.getDate()+"."+(d.getMonth
 function vChairs(){
   const q = S.q.trim();
   let list = S.chairs.filter(c => S.archive ? c.status==="לפח" : c.status!=="לפח");
-  if (q) list = list.filter(c => [c.id,c.player,c.marking,c.frame_color].some(v => v && String(v).includes(q)));
+  if (q) list = list.filter(c => [c.id,c.player,...S.fields.map(f=>fval(c,f))].some(v => v && String(v).includes(q)));
   const arch = S.chairs.filter(c=>c.status==="לפח").length;
   return [
     el("input",{class:"search",type:"search",placeholder:"חיפוש לפי מספר, שם או סימן",value:S.q,oninput:e=>{S.q=e.target.value;render(true);}}),
@@ -206,18 +219,19 @@ function vChairs(){
       el("div",{class:"num"}, c.photo_path ? el("img",{src:photoUrl(c.photo_path),alt:"",loading:"lazy"}) : c.id),
       el("div",{class:"info"},
         el("div",{class:"t"},"כיסא "+c.id+(c.player?" · "+c.player:"")),
-        el("div",{class:"s"},[c.wheel_size?"גלגל "+c.wheel_size:null,c.width?"רוחב "+c.width:null,c.marking].filter(Boolean).join(" · "))),
+        el("div",{class:"s"},shownFields().map(f=>{const v=fval(c,f); return v ? f.label+" "+v : null;}).filter(Boolean).slice(0,3).join(" · "))),
       el("i",{class:"dot "+chairDot(c)}))) : el("p",{class:"muted center"},"לא נמצאו כיסאות"),
     el("div",{class:"row",style:"justify-content:space-between;margin-top:6px"},
       el("button",{class:"btn ghost sm",onclick:()=>{S.archive=!S.archive;render();}}, S.archive ? "חזרה לכיסאות" : "ארכיון ("+arch+")"),
       isAdmin() && !S.archive ? el("button",{class:"btn sm",onclick:()=>go("editChair",null)},"+ כיסא חדש") : null),
+    isAdmin() && !S.archive ? el("button",{class:"btn ghost full",style:"margin-top:10px",onclick:()=>go("fields")},"⚙️ עריכת המאפיינים של הכיסאות") : null,
   ];
 }
 function vChair(id){
   const c = S.chairs.find(x=>x.id===id); if (!c) return el("p",{},"הכיסא לא נמצא");
   const reps = S.reports.filter(r=>r.chair_id===id);
   const open = reps.filter(r=>r.status!=="טופל"), done = reps.filter(r=>r.status==="טופל");
-  const F = [["שחקן",c.player||"לא משויך"],["מצב",c.status],["גודל גלגל",c.wheel_size],["רוחב",c.width],["גובה",c.height],["זווית",c.tilt],["גלגלים אחוריים",c.rear_wheels],["רצועת גוף",c.body_strap],["רצועת רגליים",c.leg_strap],["צבע שלדה",c.frame_color],["איך מזהים",c.marking]].filter(f=>f[1]!=null && f[1]!=="");
+  const F = [["שחקן",c.player||"לא משויך"],["מצב",c.status],...shownFields().map(f=>[f.label,fval(c,f)])].filter(f=>f[1]!=null && f[1]!=="");
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
     el("h2",{class:"row"},el("i",{class:"dot "+chairDot(c)}),"כיסא "+c.id),
@@ -303,7 +317,8 @@ function vStock(){
       return el("div",{class:"card inv"+(isLow?" low":"")},
         el("div",{class:"info"},
           el("div",{style:"font-weight:700"},i.item+(i.size?" "+i.size:"")),
-          el("div",{class:"muted",style:"font-size:14px"},[i.min_qty!=null?"מינימום "+i.min_qty:null,isLow?"צריך להזמין":null,i.notes].filter(Boolean).join(" · ")),
+          i.notes ? el("div",{style:"font-size:14px"},i.notes) : null,
+          el("div",{class:"muted",style:"font-size:13px"},[i.min_qty!=null?"מינימום "+i.min_qty:null,isLow?"צריך להזמין":null].filter(Boolean).join(" · ")),
           isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editStock",i.id)},"עריכה") : null),
         isAdmin() ? el("button",{class:"pm",onclick:()=>bump(i,-1),"aria-label":"פחות"},"−") : null,
         el("div",{class:"q"},i.qty==null?"?":i.qty),
@@ -329,6 +344,15 @@ function vEditChair(id){
   let file = null;
   const sel = (k,opts,label) => [el("label",{class:"l"},label), el("select",{class:"i",onchange:e=>c[k]=e.target.value||null},el("option",{value:""},"—"),opts.map(o=>el("option",{value:o,selected:String(c[k])===String(o)},o)))];
   const txt = (k,label,ph) => [el("label",{class:"l"},label), el("input",{class:"i",value:c[k]||"",placeholder:ph||"",oninput:e=>c[k]=e.target.value.trim()||null})];
+  const ex = Object.assign({},c.extra||{});
+  const fieldInput = f => {
+    const sugg = [...new Set([...(f.options||"").split(",").map(x=>x.trim()),...S.chairs.map(x=>fval(x,f))].filter(Boolean))];
+    const listId = "dl_"+f.key;
+    const set = v => { v = v.trim()||null; if (BUILTIN.includes(f.key)) c[f.key]=v; else ex[f.key]=v; };
+    return [el("label",{class:"l"},f.label),
+      el("input",{class:"i",list:listId,value:fval(c,f)||"",placeholder:"לבחור מהרשימה או לכתוב",oninput:e=>set(e.target.value)}),
+      el("datalist",{id:listId},sugg.map(o=>el("option",{value:o})))];
+  };
   return [
     el("button",{class:"back",onclick:back},"→ ביטול"),
     el("h2",{},id ? "עריכת כיסא "+id : "כיסא חדש"),
@@ -338,11 +362,7 @@ function vEditChair(id){
     fileBtn(f=>file=f),
     sel("player",S.players.map(p=>p.name),"שחקן"),
     sel("status",CHAIR_STATUS,"מצב"),
-    txt("wheel_size","גודל גלגל","למשל 24 או 25-590"),
-    sel("width",WIDTHS,"רוחב"), sel("height",HEIGHTS,"גובה"), sel("tilt",TILTS,"זווית"),
-    sel("rear_wheels",[1,2],"גלגלים אחוריים"),
-    sel("body_strap",["יש","חסר"],"רצועת גוף"), sel("leg_strap",["יש","חסר"],"רצועת רגליים"),
-    txt("frame_color","צבע שלדה"), txt("marking","איך מזהים אותו"),
+    shownFields().map(fieldInput),
     el("label",{class:"l"},"הערות"), el("textarea",{class:"i",oninput:e=>c.notes=e.target.value.trim()||null},c.notes||""),
     el("div",{style:"height:16px"}),
     el("button",{class:"btn full",onclick:async e=>{
@@ -350,7 +370,8 @@ function vEditChair(id){
       e.target.disabled = true; e.target.textContent = "שומר...";
       try{
         if (file) c.photo_path = await upload("chairs",file);
-        if (c.rear_wheels) c.rear_wheels = Number(c.rear_wheels);
+        if (S.fieldsDb){ for (const k in ex) if (ex[k]==null) delete ex[k]; c.extra = ex; }
+        else { delete c.extra; if (c.rear_wheels) c.rear_wheels = Number(c.rear_wheels); }
         c.updated_at = new Date().toISOString();
         const [saved] = id ? await rest("chairs?id=eq."+encodeURIComponent(id),{method:"PATCH",body:c,prefer:"return=representation"})
                            : await rest("chairs",{method:"POST",body:c,prefer:"return=representation"});
@@ -366,7 +387,7 @@ function vEditStock(id){
   return [
     el("button",{class:"back",onclick:back},"→ ביטול"),
     el("h2",{},id?"עריכת פריט":"פריט חדש"),
-    f("item","שם הפריט"), f("size","גודל (לא חובה)"), f("qty","כמות","number"), f("min_qty","כמות מינימום","number"), f("notes","הערות"),
+    f("item","שם הפריט"), f("size","גודל (לא חובה)"), f("qty","כמות","number"), f("min_qty","כמות מינימום","number"), f("notes","הסבר (מופיע ברשימה)"),
     el("div",{style:"height:16px"}),
     el("button",{class:"btn full",onclick:async()=>{
       if (!i.item){ toast("חסר שם פריט"); return; }
@@ -382,6 +403,40 @@ function vEditStock(id){
       if (!confirm("למחוק את הפריט?")) return;
       try{ await rest("inventory?id=eq."+id,{method:"DELETE"}); S.stock=S.stock.filter(x=>x.id!==id); go("stock",null,true); }catch(e){ toast("המחיקה נכשלה"); }
     }},"מחיקת הפריט") : null,
+  ];
+}
+function vFields(){
+  if (!S.fieldsDb) return [el("button",{class:"back",onclick:back},"→ חזרה"),el("div",{class:"card"},"כדי לערוך את המאפיינים צריך להריץ פעם אחת את קובץ העדכון במסד הנתונים.")];
+  const F = S.fieldsEdit = S.fieldsEdit || S.fields.map(f=>Object.assign({},f));
+  const removed = S.fieldsRemoved = S.fieldsRemoved || [];
+  const move = (k,d) => { const j=k+d; if (j<0||j>=F.length) return; [F[k],F[j]]=[F[j],F[k]]; render(); };
+  return [
+    el("button",{class:"back",onclick:()=>{S.fieldsEdit=null;S.fieldsRemoved=null;back();}},"→ ביטול"),
+    el("h2",{},"המאפיינים של הכיסאות"),
+    el("p",{class:"muted"},"אפשר לשנות שם, להוסיף אפשרויות בחירה (מופרדות בפסיק), להסתיר, לשנות סדר ולהוסיף מאפיין חדש. בכל כיסא אפשר גם לכתוב ערך חופשי, למשל 42 ס\"מ."),
+    F.map((f,k)=>el("div",{class:"card"},
+      el("label",{class:"l",style:"margin-top:0"},"שם המאפיין"),
+      el("input",{class:"i",value:f.label,oninput:e=>f.label=e.target.value}),
+      el("label",{class:"l"},"אפשרויות לבחירה"),
+      el("input",{class:"i",value:f.options||"",placeholder:"למשל: 40,42,44",oninput:e=>f.options=e.target.value}),
+      el("div",{class:"row",style:"margin-top:10px;justify-content:space-between"},
+        el("label",{class:"row"},el("input",{type:"checkbox",checked:!f.hidden,onchange:e=>f.hidden=!e.target.checked}),"להציג"),
+        el("span",{class:"row"},
+          el("button",{class:"pm",onclick:()=>move(k,-1),"aria-label":"למעלה"},"↑"),
+          el("button",{class:"pm",onclick:()=>move(k,1),"aria-label":"למטה"},"↓"),
+          f.builtin ? null : el("button",{class:"pm",onclick:()=>{ if(confirm("למחוק את המאפיין \""+f.label+"\"?")){ removed.push(f.key); F.splice(k,1); render(); } },"aria-label":"מחיקה"},"🗑"))))),
+    el("button",{class:"btn ghost full",onclick:()=>{F.push({key:"f_"+Date.now().toString(36),label:"מאפיין חדש",options:"",hidden:false,builtin:false}); render(); }},"+ מאפיין חדש"),
+    el("div",{style:"height:10px"}),
+    el("button",{class:"btn full",onclick:async e=>{
+      if (F.some(f=>!f.label.trim())){ toast("לכל מאפיין צריך שם"); return; }
+      e.target.disabled = true; e.target.textContent = "שומר...";
+      try{
+        const body = F.map((f,k)=>({key:f.key,label:f.label.trim(),options:(f.options||"").trim()||null,hidden:!!f.hidden,builtin:!!f.builtin,sort:(k+1)*10}));
+        await rest("chair_fields?on_conflict=key",{method:"POST",body,prefer:"resolution=merge-duplicates"});
+        for (const key of removed) await rest("chair_fields?key=eq."+encodeURIComponent(key),{method:"DELETE"});
+        S.fields = body; S.fieldsEdit = null; S.fieldsRemoved = null; toast("נשמר"); go("chairs",null,true);
+      }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; e.target.textContent="שמירה"; }
+    }},"שמירה"),
   ];
 }
 function vLogin(){
@@ -410,7 +465,7 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin}[v](id);
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields}[v](id);
   } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !isAdmin() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסת מנהל")) : null].flat(Infinity).filter(Boolean));
