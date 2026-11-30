@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>ציוד נבחרת הגולן</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{
+  --bg:#f4f5f2;--card:#fff;--ink:#1c1f1a;--muted:#5e6659;--line:#dde1d8;
+  --brand:#14532d;--brand-ink:#fff;--ok:#15803d;--warn:#d97706;--bad:#b91c1c;--gray:#9ca3af;
+  --chip:#eef1ea;--radius:14px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111410;--card:#1b1f19;--ink:#eef1ea;--muted:#a3ab9c;--line:#2c3229;
+  --brand:#22c55e;--brand-ink:#06210f;--chip:#262c23;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--brand);color:var(--brand-ink);padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:transparent;border:1px solid currentColor;color:inherit;border-radius:10px;padding:4px 10px;font:inherit;font-size:14px}
+main{padding:12px 16px 96px;max-width:720px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;inset-inline:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button .ic{font-size:22px;line-height:1}
+nav.tabs button.on{color:var(--brand);font-weight:700}
+.badge{background:var(--bad);color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-inline-start:4px}
+.search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px}
+.chair{display:flex;gap:12px;align-items:center;cursor:pointer}
+.chair .num{min-width:58px;height:58px;border-radius:12px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;overflow:hidden}
+.chair .num img{width:100%;height:100%;object-fit:cover}
+.chair .info{flex:1;min-width:0}
+.chair .t{font-weight:700}
+.chair .s{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.d-ok{background:var(--ok)}.d-warn{background:var(--warn)}.d-bad{background:var(--bad)}.d-gray{background:var(--gray)}
+.legend{display:flex;gap:14px;color:var(--muted);font-size:13px;margin:4px 0 12px;flex-wrap:wrap}
+.legend span{display:flex;gap:5px;align-items:center}
+h2{font-size:20px;margin:6px 0 12px}
+h3{font-size:16px;margin:16px 0 8px}
+dl.f{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
+dl.f dt{color:var(--muted)}dl.f dd{margin:0;font-weight:600}
+.btn{display:inline-block;border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;background:var(--brand);color:var(--brand-ink);cursor:pointer;text-align:center}
+.btn.full{width:100%}
+.btn.ghost{background:var(--chip);color:var(--ink)}
+.btn.sm{padding:6px 12px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit}
+.chips button.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+label.l{display:block;font-weight:700;margin:14px 0 6px}
+input.i,select.i,textarea.i{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+textarea.i{min-height:90px}
+.rep{border-inline-start:4px solid var(--warn)}
+.rep.done{border-inline-start-color:var(--ok);opacity:.8}
+.rep .meta{color:var(--muted);font-size:13px}
+.rep img{max-width:100%;border-radius:10px;margin-top:8px}
+.photo{width:100%;max-height:340px;object-fit:cover;border-radius:12px;margin-bottom:10px;background:var(--chip)}
+.inv{display:flex;align-items:center;gap:10px}
+.inv .info{flex:1;min-width:0}
+.inv .q{font-size:22px;font-weight:800;min-width:36px;text-align:center}
+.inv.low{border-color:var(--bad)}
+.inv.low .q{color:var(--bad)}
+.pm{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:22px;font-weight:700}
+.muted{color:var(--muted)}
+.center{text-align:center}
+.toast{position:fixed;bottom:84px;inset-inline:16px;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:9;text-align:center}
+.back{background:none;border:0;color:var(--brand);font:inherit;font-weight:700;padding:4px 0;margin-bottom:6px;cursor:pointer}
+.sep{height:1px;background:var(--line);margin:14px 0}
+.status-sel{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ציוד נבחרת הגולן</h1>
+  <button id="adminBtn" hidden>יציאה</button>
+</header>
+<main id="app"><p class="center muted">טוען...</p></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="chairs"><span class="ic">♿</span>כיסאות</button>
+  <button data-tab="report"><span class="ic">✍️</span>דיווח</button>
+  <button data-tab="issues"><span class="ic">🔧</span><span>תקלות<span id="openCount"></span></span></button>
+  <button data-tab="stock"><span class="ic">📦</span>מלאי</button>
+</nav>
+<script>
+"use strict";
+const CFG = {
+  url: "https://hafipafpdjxdtpinephz.supabase.co",
+  key: "sb_publishable_-T-sB2oKbfOQflgGkj9mcA_-m2ZlLKy",
+};
+const CHAIR_STATUS = ["תקין","דורש תיקון","אצל איש מקצוע","לא שמיש","לפח"];
+const REPORT_STATUS = ["פתוח","בטיפול","אצל איש מקצוע","ממתין לחלק","טופל"];
+const KINDS = ["פנצ'ר","חסר אוויר","רצועה","גלגל","שלדה","כרית","בקשה","אחר"];
+const WIDTHS = ["ת","א","ב","ג","ד","ה","ו"];
+const HEIGHTS = ["נמוך מאוד","נמוך","רגיל"];
+const TILTS = ["קדימה","ישר","אחורה מעט","אחורה"];
+
+/* ---------- data layer (Supabase REST, no library) ---------- */
+let session = null;
+try { session = JSON.parse(localStorage.getItem("gw_session") || "null"); } catch (e) {}
+function saveSession(s){ session = s; try { s ? localStorage.setItem("gw_session", JSON.stringify(s)) : localStorage.removeItem("gw_session"); } catch (e) {} }
+async function token(){
+  if (!session) return null;
+  if (Date.now()/1000 > session.expires_at - 60){
+    const r = await fetch(CFG.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:session.refresh_token})});
+    if (!r.ok){ saveSession(null); return null; }
+    const j = await r.json(); saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email});
+  }
+  return session.access_token;
+}
+async function hdrs(extra){
+  const h = Object.assign({apikey:CFG.key},extra||{});
+  const t = await token(); if (t) h.Authorization = "Bearer "+t;
+  return h;
+}
+async function rest(path, opts={}){
+  const r = await fetch(CFG.url+"/rest/v1/"+path,{method:opts.method||"GET",headers:await hdrs(Object.assign({"Content-Type":"application/json"},opts.prefer?{Prefer:opts.prefer}:{})),body:opts.body?JSON.stringify(opts.body):undefined});
+  if (!r.ok){ const t = await r.text(); throw new Error(t || r.status); }
+  const txt = await r.text(); return txt ? JSON.parse(txt) : null;
+}
+async function login(email,password){
+  const r = await fetch(CFG.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  if (!r.ok) throw new Error("login");
+  const j = await r.json();
+  saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email});
+}
+function photoUrl(p){ return p ? CFG.url+"/storage/v1/object/public/photos/"+p.split("/").map(encodeURIComponent).join("/") : ""; }
+async function shrink(file){
+  try{
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width*s); c.height = Math.round(bmp.height*s);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(res=>c.toBlob(b=>res(b||file),"image/jpeg",0.82));
+  }catch(e){ return file; }
+}
+async function upload(folder,file){
+  const blob = await shrink(file);
+  const path = folder+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
+  const r = await fetch(CFG.url+"/storage/v1/object/photos/"+path,{method:"POST",headers:await hdrs({"Content-Type":blob.type||"image/jpeg","x-upsert":"true"}),body:blob});
+  if (!r.ok) throw new Error(await r.text());
+  return path;
+}
+
+/* ---------- state ---------- */
+const S = {chairs:[],reports:[],stock:[],players:[],loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
+const isAdmin = () => !!session;
+async function load(){
+  const [chairs,reports,stock,players] = await Promise.all([
+    rest("chairs?select=*"),
+    rest("reports?select=*&order=created_at.desc"),
+    rest("inventory?select=*&order=sort.asc,item.asc"),
+    rest("players?select=*&order=name.asc"),
+  ]);
+  chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
+  Object.assign(S,{chairs,reports,stock,players,loaded:true});
+}
+const openReports = id => S.reports.filter(r=>r.status!=="טופל" && (id===undefined || r.chair_id===id));
+function chairDot(c){
+  if (c.status==="לפח") return "d-gray";
+  if (c.status==="לא שמיש") return "d-bad";
+  if (c.status!=="תקין" || openReports(c.id).length) return "d-warn";
+  return "d-ok";
+}
+
+/* ---------- tiny DOM helper (all values set as text) ---------- */
+function el(tag,attrs,...kids){
+  const e = document.createElement(tag);
+  for (const k in (attrs||{})){
+    const v = attrs[k]; if (v==null || v===false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2),v);
+    else if (k==="class") e.className = v;
+    else if (k==="value") e.value = v;
+    else e.setAttribute(k, v===true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)){ if (kid==null || kid===false) continue; e.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
+  return e;
+}
+function fileBtn(onpick){
+  const lab = el("span",{},"📷 צילום או בחירת תמונה");
+  const inp = el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{const f=e.target.files[0]||null; onpick(f); lab.textContent = f ? "✓ נבחרה תמונה" : "📷 צילום או בחירת תמונה";}});
+  return el("label",{class:"btn ghost full"},lab,inp);
+}
+function toast(msg){ const t = el("div",{class:"toast"},msg); document.body.append(t); setTimeout(()=>t.remove(),2600); }
+const fmtDate = s => { const d = new Date(s); return d.getDate()+"."+(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2); };
+
+/* ---------- views ---------- */
+function vChairs(){
+  const q = S.q.trim();
+  let list = S.chairs.filter(c => S.archive ? c.status==="לפח" : c.status!=="לפח");
+  if (q) list = list.filter(c => [c.id,c.player,c.marking,c.frame_color].some(v => v && String(v).includes(q)));
+  const arch = S.chairs.filter(c=>c.status==="לפח").length;
+  return [
+    el("input",{class:"search",type:"search",placeholder:"חיפוש לפי מספר, שם או סימן",value:S.q,oninput:e=>{S.q=e.target.value;render(true);}}),
+    el("div",{class:"legend"},
+      el("span",{},el("i",{class:"dot d-ok"}),"תקין"),
+      el("span",{},el("i",{class:"dot d-warn"}),"יש תקלה פתוחה"),
+      el("span",{},el("i",{class:"dot d-bad"}),"לא שמיש")),
+    S.archive ? el("h2",{},"ארכיון: כיסאות לפח") : null,
+    list.length ? list.map(c => el("div",{class:"card chair",onclick:()=>go("chair",c.id)},
+      el("div",{class:"num"}, c.photo_path ? el("img",{src:photoUrl(c.photo_path),alt:"",loading:"lazy"}) : c.id),
+      el("div",{class:"info"},
+        el("div",{class:"t"},"כיסא "+c.id+(c.player?" · "+c.player:"")),
+        el("div",{class:"s"},[c.wheel_size?"גלגל "+c.wheel_size:null,c.width?"רוחב "+c.width:null,c.marking].filter(Boolean).join(" · "))),
+      el("i",{class:"dot "+chairDot(c)}))) : el("p",{class:"muted center"},"לא נמצאו כיסאות"),
+    el("div",{class:"row",style:"justify-content:space-between;margin-top:6px"},
+      el("button",{class:"btn ghost sm",onclick:()=>{S.archive=!S.archive;render();}}, S.archive ? "חזרה לכיסאות" : "ארכיון ("+arch+")"),
+      isAdmin() && !S.archive ? el("button",{class:"btn sm",onclick:()=>go("editChair",null)},"+ כיסא חדש") : null),
+  ];
+}
+function vChair(id){
+  const c = S.chairs.find(x=>x.id===id); if (!c) return el("p",{},"הכיסא לא נמצא");
+  const reps = S.reports.filter(r=>r.chair_id===id);
+  const open = reps.filter(r=>r.status!=="טופל"), done = reps.filter(r=>r.status==="טופל");
+  const F = [["שחקן",c.player||"לא משויך"],["מצב",c.status],["גודל גלגל",c.wheel_size],["רוחב",c.width],["גובה",c.height],["זווית",c.tilt],["גלגלים אחוריים",c.rear_wheels],["רצועת גוף",c.body_strap],["רצועת רגליים",c.leg_strap],["צבע שלדה",c.frame_color],["איך מזהים",c.marking]].filter(f=>f[1]!=null && f[1]!=="");
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{class:"row"},el("i",{class:"dot "+chairDot(c)}),"כיסא "+c.id),
+    c.photo_path ? el("img",{class:"photo",src:photoUrl(c.photo_path),alt:"תמונה של כיסא "+c.id}) : null,
+    el("div",{class:"card"},el("dl",{class:"f"},F.map(([k,v])=>[el("dt",{},k),el("dd",{},String(v))])),
+      c.notes ? el("p",{class:"muted",style:"margin:10px 0 0"},c.notes) : null),
+    el("button",{class:"btn full",onclick:()=>{S.draft={chair_id:id};go("report");}},"דיווח על בעיה בכיסא הזה"),
+    isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>go("editChair",id)},"עריכת פרטים ותמונה") : null,
+    el("h3",{},"תקלות פתוחות ("+open.length+")"),
+    open.length ? open.map(r=>vRep(r)) : el("p",{class:"muted"},"אין תקלות פתוחות"),
+    done.length ? [el("h3",{},"היסטוריה"), done.map(r=>vRep(r))] : null,
+  ];
+}
+function vRep(r,showChair){
+  const done = r.status==="טופל";
+  return el("div",{class:"card rep"+(done?" done":"")},
+    el("div",{class:"row",style:"justify-content:space-between"},
+      el("strong",{},(showChair && r.chair_id ? "כיסא "+r.chair_id+" · " : "")+r.kind),
+      isAdmin() ? el("select",{class:"status-sel",onchange:e=>setRepStatus(r,e.target.value)},REPORT_STATUS.map(s=>el("option",{value:s,selected:s===r.status},s)))
+                : el("span",{class:"muted"},r.status)),
+    r.description ? el("div",{},r.description) : null,
+    r.photo_path ? el("img",{src:photoUrl(r.photo_path),alt:"",loading:"lazy"}) : null,
+    el("div",{class:"meta"},fmtDate(r.created_at)+(r.reporter?" · "+r.reporter:"")+(r.closed_at?" · טופל "+fmtDate(r.closed_at):"")),
+    showChair && r.chair_id ? el("button",{class:"back",style:"margin:4px 0 0",onclick:()=>go("chair",r.chair_id)},"לדף הכיסא ←") : null);
+}
+async function setRepStatus(r,st){
+  try{
+    const body = {status:st, closed_at: st==="טופל" ? new Date().toISOString() : null};
+    await rest("reports?id=eq."+r.id,{method:"PATCH",body}); Object.assign(r,body); toast("עודכן"); render();
+  }catch(e){ toast("השמירה נכשלה"); }
+}
+function vReport(){
+  const d = S.draft = S.draft || {};
+  if (!d.reporter){ try{ d.reporter = localStorage.getItem("gw_me")||undefined; }catch(x){} }
+  let file = null;
+  const names = S.players.map(p=>p.name);
+  const form = el("div",{},
+    el("h2",{},"דיווח על תקלה או בקשה"),
+    el("label",{class:"l"},"איזה כיסא?"),
+    el("select",{class:"i",onchange:e=>d.chair_id=e.target.value||null},
+      el("option",{value:""},"בקשה כללית, לא כיסא מסוים"),
+      S.chairs.filter(c=>c.status!=="לפח").map(c=>el("option",{value:c.id,selected:c.id===d.chair_id},"כיסא "+c.id+(c.player?" · "+c.player:"")))),
+    el("label",{class:"l"},"מה קרה?"),
+    el("div",{class:"chips"},KINDS.map(k=>el("button",{class:d.kind===k?"on":"",onclick:e=>{d.kind=k;[...e.target.parentNode.children].forEach(b=>b.classList.toggle("on",b===e.target));}},k))),
+    el("label",{class:"l"},"פרטים (לא חובה)"),
+    el("textarea",{class:"i",maxlength:"1000",placeholder:"למשל: הגלגל השמאלי מתרוקן אחרי אימון",oninput:e=>d.description=e.target.value},d.description||""),
+    el("label",{class:"l"},"מי מדווח?"),
+    el("select",{class:"i",onchange:e=>{d.reporter=e.target.value;try{localStorage.setItem("gw_me",d.reporter);}catch(x){}}},
+      el("option",{value:""},"בחר שם"), names.map(n=>el("option",{value:n,selected:n===d.reporter},n))),
+    el("label",{class:"l"},"תמונה (לא חובה)"),
+    fileBtn(f=>file=f),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:async e=>{
+      if (!d.kind){ toast("בחר מה קרה"); return; }
+      e.target.disabled = true; e.target.textContent = "שולח...";
+      try{
+        const row = {chair_id:d.chair_id||null,kind:d.kind,description:(d.description||"").trim()||null,reporter:d.reporter||null};
+        if (file) row.photo_path = await upload("reports",file);
+        const [saved] = await rest("reports",{method:"POST",body:row,prefer:"return=representation"});
+        S.reports.unshift(saved); S.draft = null; toast("הדיווח נשלח, תודה!");
+        go(saved.chair_id ? "chair" : "issues", saved.chair_id, true);
+      }catch(err){ toast("השליחה נכשלה, נסה שוב"); e.target.disabled=false; e.target.textContent="שליחה"; }
+    }},"שליחה"));
+  return form;
+}
+function vIssues(){
+  const open = S.reports.filter(r=>r.status!=="טופל");
+  const done = S.reports.filter(r=>r.status==="טופל");
+  const groups = REPORT_STATUS.filter(s=>s!=="טופל").map(s=>[s,open.filter(r=>r.status===s)]).filter(g=>g[1].length);
+  return [
+    el("h2",{},"תקלות ובקשות"),
+    open.length ? groups.map(([s,rs])=>[el("h3",{},s+" ("+rs.length+")"),rs.map(r=>vRep(r,true))]) : el("p",{class:"muted"},"אין תקלות פתוחות 🎉"),
+    done.length ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.showDone=!S.showDone;render();}}, S.showDone?"הסתר טופלו":"הצג תקלות שטופלו ("+done.length+")") : null,
+    S.showDone ? done.map(r=>vRep(r,true)) : null,
+  ];
+}
+function vStock(){
+  const low = S.stock.filter(i=>i.min_qty!=null && i.qty!=null && i.qty<i.min_qty);
+  return [
+    el("h2",{},"מלאי"),
+    S.stock.map(i=>{
+      const isLow = low.includes(i);
+      return el("div",{class:"card inv"+(isLow?" low":"")},
+        el("div",{class:"info"},
+          el("div",{style:"font-weight:700"},i.item+(i.size?" "+i.size:"")),
+          el("div",{class:"muted",style:"font-size:14px"},[i.min_qty!=null?"מינימום "+i.min_qty:null,isLow?"צריך להזמין":null,i.notes].filter(Boolean).join(" · ")),
+          isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editStock",i.id)},"עריכה") : null),
+        isAdmin() ? el("button",{class:"pm",onclick:()=>bump(i,-1),"aria-label":"פחות"},"−") : null,
+        el("div",{class:"q"},i.qty==null?"?":i.qty),
+        isAdmin() ? el("button",{class:"pm",onclick:()=>bump(i,1),"aria-label":"יותר"},"+") : null);
+    }),
+    isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editStock",null)},"+ פריט חדש") : null,
+    low.length ? el("button",{class:"btn full",style:"margin-top:10px",onclick:()=>shareOrder(low)},"שליחת רשימת הזמנה בוואטסאפ") : null,
+  ];
+}
+let bumpTimer = {};
+function bump(i,d){
+  i.qty = Math.max(0,(i.qty||0)+d); render(true);
+  clearTimeout(bumpTimer[i.id]);
+  bumpTimer[i.id] = setTimeout(async()=>{ try{ await rest("inventory?id=eq."+i.id,{method:"PATCH",body:{qty:i.qty}}); }catch(e){ toast("השמירה נכשלה"); } },700);
+}
+function shareOrder(low){
+  const lines = low.map(i=>"• "+i.item+(i.size?" "+i.size:"")+": צריך "+(i.min_qty-i.qty));
+  const text = "שלום, צריך להזמין לנבחרת הגולן:\n"+lines.join("\n")+"\nתודה!";
+  location.href = "https://wa.me/?text="+encodeURIComponent(text);
+}
+function vEditChair(id){
+  const c = id ? Object.assign({},S.chairs.find(x=>x.id===id)) : {status:"תקין"};
+  let file = null;
+  const sel = (k,opts,label) => [el("label",{class:"l"},label), el("select",{class:"i",onchange:e=>c[k]=e.target.value||null},el("option",{value:""},"—"),opts.map(o=>el("option",{value:o,selected:String(c[k])===String(o)},o)))];
+  const txt = (k,label,ph) => [el("label",{class:"l"},label), el("input",{class:"i",value:c[k]||"",placeholder:ph||"",oninput:e=>c[k]=e.target.value.trim()||null})];
+  return [
+    el("button",{class:"back",onclick:back},"→ ביטול"),
+    el("h2",{},id ? "עריכת כיסא "+id : "כיסא חדש"),
+    id ? null : txt("id","מספר כיסא (כמו שכתוב עליו)"),
+    el("label",{class:"l"},"תמונה"),
+    c.photo_path ? el("img",{class:"photo",src:photoUrl(c.photo_path),alt:""}) : null,
+    fileBtn(f=>file=f),
+    sel("player",S.players.map(p=>p.name),"שחקן"),
+    sel("status",CHAIR_STATUS,"מצב"),
+    txt("wheel_size","גודל גלגל","למשל 24 או 25-590"),
+    sel("width",WIDTHS,"רוחב"), sel("height",HEIGHTS,"גובה"), sel("tilt",TILTS,"זווית"),
+    sel("rear_wheels",[1,2],"גלגלים אחוריים"),
+    sel("body_strap",["יש","חסר"],"רצועת גוף"), sel("leg_strap",["יש","חסר"],"רצועת רגליים"),
+    txt("frame_color","צבע שלדה"), txt("marking","איך מזהים אותו"),
+    el("label",{class:"l"},"הערות"), el("textarea",{class:"i",oninput:e=>c.notes=e.target.value.trim()||null},c.notes||""),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:async e=>{
+      if (!c.id){ toast("חסר מספר כיסא"); return; }
+      e.target.disabled = true; e.target.textContent = "שומר...";
+      try{
+        if (file) c.photo_path = await upload("chairs",file);
+        if (c.rear_wheels) c.rear_wheels = Number(c.rear_wheels);
+        c.updated_at = new Date().toISOString();
+        const [saved] = id ? await rest("chairs?id=eq."+encodeURIComponent(id),{method:"PATCH",body:c,prefer:"return=representation"})
+                           : await rest("chairs",{method:"POST",body:c,prefer:"return=representation"});
+        const k = S.chairs.findIndex(x=>x.id===id); if (k>=0) S.chairs[k]=saved; else S.chairs.push(saved);
+        toast("נשמר"); go("chair",saved.id,true);
+      }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; e.target.textContent="שמירה"; }
+    }},"שמירה"),
+  ];
+}
+function vEditStock(id){
+  const i = id ? Object.assign({},S.stock.find(x=>x.id===id)) : {};
+  const f = (k,label,type) => [el("label",{class:"l"},label), el("input",{class:"i",type:type||"text",value:i[k]==null?"":i[k],oninput:e=>{const v=e.target.value.trim(); i[k]= v==="" ? null : (type==="number"?Number(v):v);}})];
+  return [
+    el("button",{class:"back",onclick:back},"→ ביטול"),
+    el("h2",{},id?"עריכת פריט":"פריט חדש"),
+    f("item","שם הפריט"), f("size","גודל (לא חובה)"), f("qty","כמות","number"), f("min_qty","כמות מינימום","number"), f("notes","הערות"),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:async()=>{
+      if (!i.item){ toast("חסר שם פריט"); return; }
+      try{
+        const body = {item:i.item,size:i.size||null,qty:i.qty,min_qty:i.min_qty,notes:i.notes||null};
+        const [saved] = id ? await rest("inventory?id=eq."+id,{method:"PATCH",body,prefer:"return=representation"})
+                           : await rest("inventory",{method:"POST",body,prefer:"return=representation"});
+        const k = S.stock.findIndex(x=>x.id===id); if (k>=0) S.stock[k]=saved; else S.stock.push(saved);
+        toast("נשמר"); go("stock",null,true);
+      }catch(e){ toast("השמירה נכשלה"); }
+    }},"שמירה"),
+    id ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
+      if (!confirm("למחוק את הפריט?")) return;
+      try{ await rest("inventory?id=eq."+id,{method:"DELETE"}); S.stock=S.stock.filter(x=>x.id!==id); go("stock",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+    }},"מחיקת הפריט") : null,
+  ];
+}
+function vLogin(){
+  let email="", pw="";
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"כניסת מנהל"),
+    el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",oninput:e=>email=e.target.value.trim()}),
+    el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); toast("נכנסת כמנהל"); go("chairs",null,true); }catch(e){ toast("מייל או סיסמה לא נכונים"); } }},"כניסה"),
+  ];
+}
+
+/* ---------- routing & render ---------- */
+const history_ = [];
+function go(view,id,replace){ if (!replace) history_.push([S.tab,S.view]); if (["chairs","report","issues","stock"].includes(view)){ S.tab=view; S.view=null; } else S.view=[view,id]; render(); scrollTo(0,0); }
+function back(){ const p = history_.pop(); if (p){ S.tab=p[0]; S.view=p[1]; } else S.view=null; render(); }
+function render(keepFocus){
+  const app = document.getElementById("app");
+  const focusPh = keepFocus && document.activeElement && document.activeElement.placeholder;
+  let content;
+  if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
+  else if (S.view){
+    const [v,id] = S.view;
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin}[v](id);
+  } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock}[S.tab]();
+  app.replaceChildren(...[content,
+    !S.view && !isAdmin() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסת מנהל")) : null].flat(Infinity).filter(Boolean));
+  if (focusPh){ const f = app.querySelector('[placeholder="'+focusPh+'"]'); if (f){ f.focus(); const n=f.value.length; try{f.setSelectionRange(n,n);}catch(e){} } }
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",!S.view && b.dataset.tab===S.tab));
+  const oc = S.reports.filter(r=>r.status!=="טופל").length;
+  const badge = document.getElementById("openCount"); badge.replaceChildren(oc ? el("span",{class:"badge"},oc) : "");
+  const ab = document.getElementById("adminBtn"); ab.hidden = !isAdmin();
+}
+document.getElementById("tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if (b){ history_.length=0; go(b.dataset.tab,null,true); } });
+document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); toast("יצאת ממצב מנהל"); render(); });
+(async()=>{
+  try{ await load(); render(); }
+  catch(e){ document.getElementById("app").replaceChildren(el("div",{class:"card center"},el("p",{},"לא הצלחתי לטעון את הנתונים."),el("button",{class:"btn",onclick:()=>location.reload()},"לנסות שוב"))); }
+})();
+</script>
+</body>
+</html>
