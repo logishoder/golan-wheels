@@ -125,8 +125,8 @@ async function rest(path, opts={}){
 }
 async function login(email,password){
   const r = await fetch(CFG.url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
-  if (!r.ok) throw new Error("login");
-  const j = await r.json();
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(j.error_code || j.error || ("http_"+r.status));
   saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email});
 }
 function photoUrl(p){ return p ? CFG.url+"/storage/v1/object/public/photos/"+p.split("/").map(encodeURIComponent).join("/") : ""; }
@@ -389,10 +389,13 @@ function vLogin(){
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
     el("h2",{},"כניסת מנהל"),
-    el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",oninput:e=>email=e.target.value.trim()}),
+    el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",autocapitalize:"none",oninput:e=>email=e.target.value.trim().toLowerCase()}),
     el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
     el("div",{style:"height:16px"}),
-    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); toast("נכנסת כמנהל"); go("chairs",null,true); }catch(e){ toast("מייל או סיסמה לא נכונים"); } }},"כניסה"),
+    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); toast("נכנסת כמנהל"); go("chairs",null,true); }catch(e){
+      const m = String(e.message||"");
+      toast(m.includes("not_confirmed") ? "המשתמש עדיין לא מאושר ב-Supabase" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
+    } }},"כניסה"),
   ];
 }
 
