@@ -394,7 +394,7 @@ function vLogin(){
     el("div",{style:"height:16px"}),
     el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); toast("נכנסת כמנהל"); go("chairs",null,true); }catch(e){
       const m = String(e.message||"");
-      toast(m.includes("not_confirmed") ? "המשתמש עדיין לא מאושר ב-Supabase" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
+      toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
     } }},"כניסה"),
   ];
 }
