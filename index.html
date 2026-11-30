@@ -72,6 +72,8 @@ textarea.i{min-height:90px}
 .toast{position:fixed;bottom:84px;inset-inline:16px;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:9;text-align:center}
 .back{background:none;border:0;color:var(--brand);font:inherit;font-weight:700;padding:4px 0;margin-bottom:6px;cursor:pointer}
 .sep{height:1px;background:var(--line);margin:14px 0}
+.hint{white-space:pre-line;color:var(--muted);font-size:14px;margin:4px 0 6px}
+details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;font-size:14px}
 .status-sel{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
 </style>
 </head>
@@ -99,7 +101,7 @@ const KINDS = ["פנצ'ר","חסר אוויר","רצועה","גלגל","שלדה
 const BUILTIN = ["wheel_size","width","height","tilt","rear_wheels","body_strap","leg_strap","frame_color","marking"];
 const DEFAULT_FIELDS = [
   {key:"wheel_size",label:"גודל גלגל",options:"22,23,24,25,26,27,25-590",sort:10},
-  {key:"width",label:"רוחב",options:"ת,א,ב,ג,ד,ה,ו",sort:20},
+  {key:"width",label:"רוחב",options:"ת,א,ב,ג,ד,ה,ו",sort:20,hint:"ת = 2-3 ס\"מ פחות מ-א\nא = 2-3 ס\"מ פחות מ-ב\nב = אורך מברג שחור ארוך\nג = 2-3 ס\"מ יותר מ-ב\nד = 2-3 ס\"מ יותר מ-ג\nה = 2-3 ס\"מ יותר מ-ד (בורג פחות 2 ס\"מ)\nו = 3 ס\"מ יותר מ-ה (בורג ועוד 1-2 ס\"מ)"},
   {key:"height",label:"גובה",options:"נמוך מאוד,נמוך,רגיל",sort:30},
   {key:"tilt",label:"זווית",options:"קדימה,ישר,אחורה מעט,אחורה",sort:40},
   {key:"rear_wheels",label:"גלגלים אחוריים",options:"1,2",sort:50},
@@ -237,7 +239,8 @@ function vChair(id){
     el("h2",{class:"row"},el("i",{class:"dot "+chairDot(c)}),"כיסא "+c.id),
     c.photo_path ? el("img",{class:"photo",src:photoUrl(c.photo_path),alt:"תמונה של כיסא "+c.id}) : null,
     el("div",{class:"card"},el("dl",{class:"f"},F.map(([k,v])=>[el("dt",{},k),el("dd",{},String(v))])),
-      c.notes ? el("p",{class:"muted",style:"margin:10px 0 0"},c.notes) : null),
+      c.notes ? el("p",{class:"muted",style:"margin:10px 0 0"},c.notes) : null,
+      shownFields().filter(f=>f.hint && fval(c,f)).map(f=>el("details",{class:"hd"},el("summary",{},"מה זה אומר: "+f.label),el("div",{class:"hint"},f.hint)))),
     el("button",{class:"btn full",onclick:()=>{S.draft={chair_id:id};go("report");}},"דיווח על בעיה בכיסא הזה"),
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>go("editChair",id)},"עריכת פרטים ותמונה") : null,
     el("h3",{},"תקלות פתוחות ("+open.length+")"),
@@ -350,6 +353,7 @@ function vEditChair(id){
     const listId = "dl_"+f.key;
     const set = v => { v = v.trim()||null; if (BUILTIN.includes(f.key)) c[f.key]=v; else ex[f.key]=v; };
     return [el("label",{class:"l"},f.label),
+      f.hint ? el("div",{class:"hint"},f.hint) : null,
       el("input",{class:"i",list:listId,value:fval(c,f)||"",placeholder:"לבחור מהרשימה או לכתוב",oninput:e=>set(e.target.value)}),
       el("datalist",{id:listId},sugg.map(o=>el("option",{value:o})))];
   };
@@ -419,6 +423,8 @@ function vFields(){
       el("input",{class:"i",value:f.label,oninput:e=>f.label=e.target.value}),
       el("label",{class:"l"},"אפשרויות לבחירה"),
       el("input",{class:"i",value:f.options||"",placeholder:"למשל: 40,42,44",oninput:e=>f.options=e.target.value}),
+      el("label",{class:"l"},"הסבר (לא חובה)"),
+      el("textarea",{class:"i",placeholder:"מה כל ערך אומר",oninput:e=>f.hint=e.target.value},f.hint||""),
       el("div",{class:"row",style:"margin-top:10px;justify-content:space-between"},
         el("label",{class:"row"},el("input",{type:"checkbox",checked:!f.hidden,onchange:e=>f.hidden=!e.target.checked}),"להציג"),
         el("span",{class:"row"},
@@ -431,7 +437,7 @@ function vFields(){
       if (F.some(f=>!f.label.trim())){ toast("לכל מאפיין צריך שם"); return; }
       e.target.disabled = true; e.target.textContent = "שומר...";
       try{
-        const body = F.map((f,k)=>({key:f.key,label:f.label.trim(),options:(f.options||"").trim()||null,hidden:!!f.hidden,builtin:!!f.builtin,sort:(k+1)*10}));
+        const body = F.map((f,k)=>({key:f.key,label:f.label.trim(),options:(f.options||"").trim()||null,hint:(f.hint||"").trim()||null,hidden:!!f.hidden,builtin:!!f.builtin,sort:(k+1)*10}));
         await rest("chair_fields?on_conflict=key",{method:"POST",body,prefer:"resolution=merge-duplicates"});
         for (const key of removed) await rest("chair_fields?key=eq."+encodeURIComponent(key),{method:"DELETE"});
         S.fields = body; S.fieldsEdit = null; S.fieldsRemoved = null; toast("נשמר"); go("chairs",null,true);
