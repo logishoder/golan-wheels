@@ -27,6 +27,7 @@ main{padding:12px 16px 96px;max-width:720px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;inset-inline:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button .ic{font-size:22px;line-height:1}
+nav.tabs button[hidden]{display:none}
 nav.tabs button.on{color:var(--brand);font-weight:700}
 .badge{background:var(--bad);color:#fff;border-radius:99px;font-size:11px;padding:0 6px;margin-inline-start:4px}
 .search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;margin-bottom:10px}
@@ -74,6 +75,7 @@ textarea.i{min-height:90px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 .hint{white-space:pre-line;color:var(--muted);font-size:14px;margin:4px 0 6px}
 details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;font-size:14px}
+.chipbtn{border:1px solid var(--line);background:var(--chip);color:var(--brand);border-radius:999px;padding:4px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .seg{display:flex;background:var(--chip);border-radius:12px;padding:4px;margin-bottom:12px}
 .seg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:700;padding:8px;border-radius:9px}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -97,11 +99,11 @@ details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;f
 </header>
 <main id="app"><p class="center muted">טוען...</p></main>
 <nav class="tabs" id="tabs">
-  <button data-tab="chairs"><span class="ic">♿</span>כיסאות</button>
-  <button data-tab="report"><span class="ic">✍️</span>דיווח</button>
-  <button data-tab="issues"><span class="ic">🔧</span><span>תקלות<span id="openCount"></span></span></button>
-  <button data-tab="stock"><span class="ic">📦</span>מלאי</button>
-  <button data-tab="team"><span class="ic">👥</span>קבוצה</button>
+  <button data-tab="games"><span class="ic">🏀</span>משחקים</button>
+  <button data-tab="players"><span class="ic">👥</span>שחקנים</button>
+  <button data-tab="chairs" data-admin="1"><span class="ic">♿</span>כיסאות</button>
+  <button data-tab="issues" data-admin="1"><span class="ic">🔧</span><span>תקלות<span id="openCount"></span></span></button>
+  <button data-tab="stock" data-admin="1"><span class="ic">📦</span>מלאי</button>
 </nav>
 <script>
 "use strict";
@@ -184,7 +186,7 @@ async function upload(folder,file){
 }
 
 /* ---------- state ---------- */
-const S = {chairs:[],reports:[],stock:[],players:[],games:[],phones:{},codeOk:false,access:null,teamTab:"games",showPast:false,fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
+const S = {chairs:[],reports:[],stock:[],players:[],games:[],phones:{},codeOk:false,access:null,teamTab:"games",showPast:false,fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"games",view:null,q:"",archive:false,showDone:false,draft:null};
 const isAdmin = () => !!session && session.role==="admin";
 const canGames = () => (!!session && (session.role==="admin" || session.role==="games")) || (!!accessCode && S.codeOk);
 async function load(){
@@ -279,9 +281,9 @@ function vChair(id){
       shownFields().filter(f=>f.hint && fval(c,f)).map(f=>el("details",{class:"hd"},el("summary",{},"מה זה אומר: "+f.label),el("div",{class:"hint"},f.hint)))),
     el("button",{class:"btn full",onclick:()=>{S.draft={chair_id:id};go("report");}},"דיווח על בעיה בכיסא הזה"),
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>go("editChair",id)},"עריכת פרטים ותמונה") : null,
-    el("h3",{},"תקלות פתוחות ("+open.length+")"),
-    open.length ? open.map(r=>vRep(r)) : el("p",{class:"muted"},"אין תקלות פתוחות"),
-    done.length ? [el("h3",{},"היסטוריה"), done.map(r=>vRep(r))] : null,
+    isAdmin() ? [el("h3",{},"תקלות פתוחות ("+open.length+")"),
+      open.length ? open.map(r=>vRep(r)) : el("p",{class:"muted"},"אין תקלות פתוחות"),
+      done.length ? [el("h3",{},"היסטוריה"), done.map(r=>vRep(r))] : null] : null,
   ];
 }
 function vRep(r,showChair){
@@ -308,6 +310,7 @@ function vReport(){
   let file = null;
   const names = S.players.map(p=>p.name);
   const form = el("div",{},
+    el("button",{class:"back",onclick:()=>{S.draft=null;back();}},"→ ביטול"),
     el("h2",{},"דיווח על תקלה או בקשה"),
     el("label",{class:"l"},"איזה כיסא?"),
     el("select",{class:"i",onchange:e=>d.chair_id=e.target.value||null},
@@ -331,7 +334,7 @@ function vReport(){
         if (file) row.photo_path = await upload("reports",file);
         const [saved] = await rest("reports",{method:"POST",body:row,prefer:"return=representation"});
         S.reports.unshift(saved); S.draft = null; toast("הדיווח נשלח, תודה!");
-        go(saved.chair_id ? "chair" : "issues", saved.chair_id, true);
+        if (isAdmin()) go(saved.chair_id ? "chair" : "issues", saved.chair_id, true); else go("players",null,true);
       }catch(err){ toast("השליחה נכשלה, נסה שוב"); e.target.disabled=false; e.target.textContent="שליחה"; }
     }},"שליחה"));
   return form;
@@ -486,14 +489,12 @@ const todayIso = () => { const d=new Date(); return d.getFullYear()+"-"+String(d
 function fmtPhone(p){ let d=String(p||"").replace(/[^\d+]/g,""); if(!d) return ""; if(d.startsWith("+972")) d="0"+d.slice(4); else if(/^972\d{9}$/.test(d)) d="0"+d.slice(3); else if(/^5\d{8}$/.test(d)) d="0"+d;
   if(/^0\d{9}$/.test(d)) return d.slice(0,3)+"-"+d.slice(3); if(/^0\d{8}$/.test(d)) return d.slice(0,2)+"-"+d.slice(2); return String(p||"").trim(); }
 function intlPhone(p){ let d=String(p||"").replace(/\D/g,""); if (d.startsWith("0")) d="972"+d.slice(1); return d; }
-function vTeam(){
+function vTeam(which){
   return [
-    el("div",{class:"row",style:"gap:8px;align-items:flex-start"},
-      el("div",{class:"seg",style:"flex:1"},
-        el("button",{class:S.teamTab==="games"?"on":"",onclick:()=>{S.teamTab="games";render();}},"משחקים"),
-        el("button",{class:S.teamTab==="players"?"on":"",onclick:()=>{S.teamTab="players";render();}},"שחקנים")),
-      canGames() ? el("button",{class:"btn ghost sm",style:"padding:11px 12px;white-space:nowrap","aria-label":"ייצוא לאקסל",onclick:()=>S.teamTab==="games"?exportGames():exportPlayers()},"📤 אקסל") : null),
-    S.teamTab==="games" ? vGames() : vPlayers(),
+    el("div",{class:"row",style:"justify-content:space-between;margin-bottom:10px"},
+      el("h2",{style:"margin:0"},which==="games"?"משחקים":"שחקנים"),
+      canGames() ? el("button",{class:"btn ghost sm",style:"padding:9px 12px;white-space:nowrap","aria-label":"ייצוא לאקסל",onclick:()=>which==="games"?exportGames():exportPlayers()},"📤 אקסל") : null),
+    which==="games" ? vGames() : vPlayers(),
   ];
 }
 function gameCard(g,past){
@@ -528,8 +529,11 @@ function vPlayers(){
         el("div",{class:"jersey"},p.jersey==null?"–":p.jersey),
         el("div",{class:"info"},
           el("div",{style:"font-weight:700"},p.name, S.codeNames&&S.codeNames.has(p.name)?el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," 🔑 יש קוד גישה"):null),
-          el("div",{class:"muted",style:"font-size:14px"},[chairs.length?"כיסא "+chairs.join(", "):null, ph||null].filter(Boolean).join(" · ")),
+          chairs.length || ph ? el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:2px"},
+            chairs.map(id=>el("button",{class:"chipbtn",onclick:()=>go("chair",id)},"כיסא "+id+" ›")),
+            ph ? el("span",{class:"muted",style:"font-size:14px"},ph) : null) : null,
           isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editPlayer",p.name)},"עריכה") : null),
+        chairs.length ? el("button",{class:"chipbtn","aria-label":"דיווח על תקלה",style:"background:none;color:var(--ink);font-weight:400",onclick:()=>{S.draft={chair_id:chairs[0]};go("report");}},"🔧 דווח") : null,
         ph ? el("a",{class:"icbtn",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞") : null,
         ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
     }),
@@ -556,12 +560,12 @@ function vEditGame(id){
         const res = await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:id||null,p_date:body.game_date,p_time:body.game_time,p_opponent:body.opponent,p_location:body.location,p_notes:body.notes,p_result:body.result,...(body.round?{p_round:body.round}:{})}});
         const saved = Array.isArray(res) ? res[0] : res;
         S.games = S.games.filter(x=>x.id!==saved.id).concat(saved).sort((a,b)=>a.game_date.localeCompare(b.game_date));
-        toast("נשמר"); go("team",null,true);
+        toast("נשמר"); go("games",null,true);
       }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
     }},"שמירה"),
     id ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
       if (!confirm("למחוק את המשחק?")) return;
-      try{ await rest("rpc/delete_game",{method:"POST",body:{p_code:accessCode,p_id:id}}); S.games=S.games.filter(x=>x.id!==id); go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+      try{ await rest("rpc/delete_game",{method:"POST",body:{p_code:accessCode,p_id:id}}); S.games=S.games.filter(x=>x.id!==id); go("games",null,true); }catch(e){ toast("המחיקה נכשלה"); }
     }},"מחיקת המשחק") : null,
   ];
 }
@@ -585,12 +589,12 @@ function vEditPlayer(name){
                              : await rest("players",{method:"POST",body,prefer:"return=representation"});
         if (phone) await rest("player_contacts?on_conflict=name",{method:"POST",body:{name:saved.name,phone},prefer:"resolution=merge-duplicates"});
         else if (name) await rest("player_contacts?name=eq."+encodeURIComponent(saved.name),{method:"DELETE"});
-        await load(); toast("נשמר"); S.teamTab="players"; go("team",null,true);
+        await load(); toast("נשמר"); S.teamTab="players"; go("players",null,true);
       }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
     }},"שמירה"),
     name ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
       if (!confirm("למחוק את "+name+"? הכיסא שלו יישאר בלי שחקן.")) return;
-      try{ await rest("players?name=eq."+encodeURIComponent(name),{method:"DELETE"}); await load(); S.teamTab="players"; go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+      try{ await rest("players?name=eq."+encodeURIComponent(name),{method:"DELETE"}); await load(); S.teamTab="players"; go("players",null,true); }catch(e){ toast("המחיקה נכשלה"); }
     }},"מחיקת השחקן") : null,
   ];
 }
@@ -601,7 +605,7 @@ function vLogin(){
     try{
       const ok = await rest("rpc/check_code",{method:"POST",body:{p_code:c}});
       if (ok!==true){ toast("הקוד לא נכון"); return; }
-      saveCode(c); await load(); toast("נכנסת"); S.teamTab="players"; go("team",null,true);
+      saveCode(c); await load(); toast("נכנסת"); S.teamTab="players"; go("players",null,true);
     }catch(e){ toast("הכניסה נכשלה"); }
   };
   return [
@@ -616,7 +620,7 @@ function vLogin(){
       el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",autocapitalize:"none",oninput:e=>email=e.target.value.trim().toLowerCase()}),
       el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
       el("div",{style:"height:12px"}),
-      el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); await load(); toast(isAdmin()?"נכנסת כמנהל":"נכנסת"); go(isAdmin()?"chairs":"team",null,true); }catch(e){
+      el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); await load(); toast(isAdmin()?"נכנסת כמנהל":"נכנסת"); go(isAdmin()?"chairs":"games",null,true); }catch(e){
         const m = String(e.message||"");
         toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
       } }},"כניסה")),
@@ -687,7 +691,7 @@ function vAccess(){
     try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
   };
-  const msgText = ()=>"שלום "+st.shown.name+",\nבהודעה הבאה תקבל את הקוד האישי שלך לדף תפעול נבחרת הגולן בכסא גלגלים. זה מאפשר לראות ולשנות את רשימת המשחקים והשחקנים.\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nהקוד אישי, אז נא לא להעביר לאחרים.\nתודה ובהצלחה!\n\n"+st.shown.code;
+  const msgText = ()=>"שלום "+st.shown.name+",\nבהודעה הבאה תקבל את הקוד האישי שלך לדף תפעול נבחרת הגולן בכסא גלגלים. זה מאפשר לראות ולשנות את רשימת המשחקים והשחקנים.\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. גוללים לתחתית הדף ולוחצים על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nהקוד אישי, אז נא לא להעביר לאחרים.\nתודה ובהצלחה!\n\n"+st.shown.code;
   const waNumber = name=>{ let d=String(S.phones[name]||"").replace(/\D/g,""); if(!d) return ""; if(d.startsWith("00")) d=d.slice(2); if(d.startsWith("0")) d="972"+d.slice(1); return d; };
   const sendWa = text=>{
     const n = waNumber(st.shown.name);
@@ -725,21 +729,22 @@ function vAccess(){
 
 /* ---------- routing & render ---------- */
 const history_ = [];
-function go(view,id,replace){ if (!replace) history_.push([S.tab,S.view]); if (["chairs","report","issues","stock","team"].includes(view)){ S.tab=view; S.view=null; } else S.view=[view,id]; render(); scrollTo(0,0); }
+function go(view,id,replace){ if (!replace) history_.push([S.tab,S.view]); if (["games","players","chairs","issues","stock"].includes(view)){ S.tab=view; S.view=null; } else S.view=[view,id]; render(); scrollTo(0,0); }
 function back(){ const p = history_.pop(); if (p){ S.tab=p[0]; S.view=p[1]; } else S.view=null; render(); }
 function render(keepFocus){
   const app = document.getElementById("app");
   const focusPh = keepFocus && document.activeElement && document.activeElement.placeholder;
+  if (!isAdmin() && ["chairs","issues","stock"].includes(S.tab)) S.tab="games";
   let content;
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess}[v](id);
-  } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock,team:vTeam}[S.tab]();
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,report:vReport}[v](id);
+  } else content = {games:()=>vTeam("games"),players:()=>vTeam("players"),chairs:vChairs,issues:vIssues,stock:vStock}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
   if (focusPh){ const f = app.querySelector('[placeholder="'+focusPh+'"]'); if (f){ f.focus(); const n=f.value.length; try{f.setSelectionRange(n,n);}catch(e){} } }
-  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",!S.view && b.dataset.tab===S.tab));
+  document.querySelectorAll("#tabs button").forEach(b=>{ b.hidden = !!b.dataset.admin && !isAdmin(); b.classList.toggle("on",!S.view && b.dataset.tab===S.tab); });
   const oc = S.reports.filter(r=>r.status!=="טופל").length;
   const badge = document.getElementById("openCount"); badge.replaceChildren(oc ? el("span",{class:"badge"},oc) : "");
   const ab = document.getElementById("adminBtn"); ab.hidden = !isAdmin() && !canGames();
