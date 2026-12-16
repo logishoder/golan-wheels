@@ -530,6 +530,7 @@ function vPlayers(){
         ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
     }),
     isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
+    canGames() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.imp=null;go("importPhones");}},"📥 ייבוא טלפונים מקובץ") : null,
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.access=null;go("access");}},"🔑 ניהול גישה: מי רואה טלפונים ועורך משחקים") : null,
   ];
 }
@@ -618,6 +619,49 @@ function vLogin(){
       } }},"כניסה")),
   ];
 }
+function parsePhones(text){
+  const norm = x=>String(x).replace(/["'״׳\u200f\u200e]/g,"").replace(/\s+/g," ").trim();
+  const out=[];
+  for (const line of String(text).split(/\r?\n/)){
+    const cells = line.split(/\t|;|,/).map(norm).filter(Boolean); if (!cells.length) continue;
+    let ph = cells.find(c=>c.replace(/\D/g,"").length>=9 && /^[\d\s\-+().]+$/.test(c));
+    if (!ph){ const m=line.match(/\+?\d[\d\s\-]{7,}\d/); if (m) ph=m[0].trim(); }
+    if (!ph) continue;
+    const name = norm(cells.filter(c=>c!==ph).join(" "));
+    if (!name) continue;
+    let d = ph.replace(/[^\d+]/g,""); if (/^\d{9}$/.test(d) && d[0]==="5") d="0"+d;
+    if (d.startsWith("+972")) d="0"+d.slice(4); else if (/^972\d{9}$/.test(d)) d="0"+d.slice(3);
+    if (/^0\d{8,9}$/.test(d)) ph = d.length===10 ? d.slice(0,3)+"-"+d.slice(3) : d.slice(0,2)+"-"+d.slice(2); else ph = d;
+    const hit = S.players.filter(p=>p.name===name);
+    const loose = hit.length ? hit : S.players.filter(p=>p.name.includes(name)||name.includes(p.name));
+    out.push({given:name, phone:ph, match: loose.length===1 ? loose[0].name : null, ambiguous: loose.length>1});
+  }
+  return out;
+}
+function vImport(){
+  const st = S.imp = S.imp || {text:"", rows:null};
+  const check = ()=>{ st.rows = parsePhones(st.text); if(!st.rows.length) toast("לא מצאתי שורות עם שם וטלפון"); render(); };
+  const ok = (st.rows||[]).filter(r=>r.match);
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"ייבוא טלפונים"),
+    el("p",{class:"muted"},"בכל שורה שם וטלפון. אפשר להעתיק עמודות שם וטלפון מאקסל ולהדביק כאן, או לבחור קובץ CSV (באקסל: שמירה בשם, CSV). שם שלא מופיע ברשימת השחקנים יסומן ולא ייובא."),
+    el("label",{class:"btn ghost full"},el("span",{},"📄 בחירת קובץ CSV או טקסט"),
+      el("input",{type:"file",accept:".csv,.txt,text/csv,text/plain",hidden:true,onchange:async e=>{ const f=e.target.files[0]; if(!f) return; st.text = await f.text(); check(); }})),
+    el("textarea",{class:"i",rows:6,placeholder:"דוגמה:\nרחמים\t050-1234567",style:"margin-top:8px;direction:rtl",oninput:e=>st.text=e.target.value},st.text),
+    el("button",{class:"btn full",style:"margin-top:8px",onclick:check},"בדיקה"),
+    st.rows ? el("div",{style:"margin-top:12px"},
+      st.rows.map(r=>el("div",{class:"card row",style:"justify-content:space-between"},
+        el("span",{},r.match ? "✓ "+r.match : (r.ambiguous ? "⚠ כמה שחקנים מתאימים: "+r.given : "⚠ לא נמצא: "+r.given)),
+        el("span",{style:"direction:ltr"},r.phone))),
+      ok.length ? el("button",{class:"btn full",onclick:async()=>{
+        try{
+          const n = await rest("rpc/save_phones",{method:"POST",body:{p_code:accessCode||null,p_rows:ok.map(r=>({name:r.match,phone:r.phone}))}});
+          ok.forEach(r=>S.phones[r.match]=r.phone); S.imp=null; toast("נשמרו "+n+" טלפונים"); S.teamTab="players"; go("team",null,true);
+        }catch(e){ toast("השמירה נכשלה. הרצת את עדכון 7?"); }
+      }},"שמירת "+ok.length+" טלפונים") : null) : null,
+  ];
+}
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function newCode(){ const a = new Uint32Array(8); crypto.getRandomValues(a); const c = [...a].map(n=>CODE_CHARS[n%CODE_CHARS.length]).join(""); return c.slice(0,4)+"-"+c.slice(4); }
 function vAccess(){
@@ -678,7 +722,7 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess}[v](id);
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,importPhones:vImport}[v](id);
   } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock,team:vTeam}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
