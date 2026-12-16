@@ -629,9 +629,9 @@ function exportPlayers(){
   const csv = "\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n");
   const blob = new Blob([csv],{type:"text/csv;charset=utf-8"});
   const file = new File([blob],"players-phones.csv",{type:"text/csv"});
-  if (navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(()=>{}); return; }
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(()=>{}); return; }
   const a = el("a",{href:URL.createObjectURL(blob),download:"players-phones.csv"}); document.body.append(a); a.click(); a.remove();
-  toast("הקובץ ירד");
+  toast("הקובץ ירד לתיקיית ההורדות: players-phones.csv");
 }
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function newCode(){ const a = new Uint32Array(8); crypto.getRandomValues(a); const c = [...a].map(n=>CODE_CHARS[n%CODE_CHARS.length]).join(""); return c.slice(0,4)+"-"+c.slice(4); }
