@@ -74,6 +74,19 @@ textarea.i{min-height:90px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 .hint{white-space:pre-line;color:var(--muted);font-size:14px;margin:4px 0 6px}
 details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;font-size:14px}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:700;padding:8px;border-radius:9px}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.game{display:flex;gap:12px;align-items:center}
+.game .date{min-width:58px;text-align:center;background:var(--chip);border-radius:12px;padding:6px 4px;line-height:1.15}
+.game .date b{display:block;font-size:20px}
+.game .date span{font-size:12px;color:var(--muted)}
+.game .info{flex:1;min-width:0}
+.game.past{opacity:.7}
+.pl{display:flex;gap:10px;align-items:center}
+.pl .jersey{min-width:42px;height:42px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:flex;align-items:center;justify-content:center;font-weight:800}
+.pl .info{flex:1;min-width:0}
+.icbtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--chip);display:inline-flex;align-items:center;justify-content:center;font-size:19px;text-decoration:none;color:var(--ink)}
 .status-sel{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
 </style>
 </head>
@@ -88,11 +101,13 @@ details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;f
   <button data-tab="report"><span class="ic">✍️</span>דיווח</button>
   <button data-tab="issues"><span class="ic">🔧</span><span>תקלות<span id="openCount"></span></span></button>
   <button data-tab="stock"><span class="ic">📦</span>מלאי</button>
+  <button data-tab="team"><span class="ic">👥</span>קבוצה</button>
 </nav>
 <script>
 "use strict";
 const CFG = {
   url: "https://hafipafpdjxdtpinephz.supabase.co",
+  teamEmail: "golanwheels+team@gmail.com",
   key: "sb_publishable_-T-sB2oKbfOQflgGkj9mcA_-m2ZlLKy",
 };
 const CHAIR_STATUS = ["תקין","דורש תיקון","אצל איש מקצוע","לא שמיש","לפח"];
@@ -120,7 +135,7 @@ async function token(){
   if (Date.now()/1000 > session.expires_at - 60){
     const r = await fetch(CFG.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:session.refresh_token})});
     if (!r.ok){ saveSession(null); return null; }
-    const j = await r.json(); saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email});
+    const j = await r.json(); saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email,role:session.role});
   }
   return session.access_token;
 }
@@ -139,6 +154,14 @@ async function login(email,password){
   const j = await r.json().catch(()=>({}));
   if (!r.ok) throw new Error(j.error_code || j.error || ("http_"+r.status));
   saveSession({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+j.expires_in,email:j.user&&j.user.email});
+  await fetchRole();
+}
+async function fetchRole(){
+  if (!session) return;
+  let role = null;
+  try { role = await rest("rpc/my_role",{method:"POST",body:{}}); }
+  catch(e){ role = (session.email||"").toLowerCase()===CFG.teamEmail ? "team" : "admin"; } // before update-3 ran
+  if (session) saveSession(Object.assign({},session,{role:role||"team"}));
 }
 function photoUrl(p){ return p ? CFG.url+"/storage/v1/object/public/photos/"+p.split("/").map(encodeURIComponent).join("/") : ""; }
 async function shrink(file){
@@ -159,8 +182,10 @@ async function upload(folder,file){
 }
 
 /* ---------- state ---------- */
-const S = {chairs:[],reports:[],stock:[],players:[],fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
-const isAdmin = () => !!session;
+const S = {chairs:[],reports:[],stock:[],players:[],games:[],phones:{},teamTab:"games",showPast:false,fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
+const isAdmin = () => !!session && session.role==="admin";
+const canGames = () => !!session && (session.role==="admin" || session.role==="games");
+const isMember = () => !!session;
 async function load(){
   const [chairs,reports,stock,players] = await Promise.all([
     rest("chairs?select=*"),
@@ -169,6 +194,9 @@ async function load(){
     rest("players?select=*&order=name.asc"),
   ]);
   const fields = await rest("chair_fields?select=*&order=sort.asc").catch(()=>null);
+  S.games = await rest("games?select=*&order=game_date.asc").catch(()=>[]) || [];
+  S.phones = {};
+  if (isMember()){ const pc = await rest("player_contacts?select=*").catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
   if (fields && fields.length){ S.fields = fields; S.fieldsDb = true; }
   chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
   Object.assign(S,{chairs,reports,stock,players,loaded:true});
@@ -445,15 +473,141 @@ function vFields(){
     }},"שמירה"),
   ];
 }
+const DAYS = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+const todayIso = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+function intlPhone(p){ let d=String(p||"").replace(/\D/g,""); if (d.startsWith("0")) d="972"+d.slice(1); return d; }
+function vTeam(){
+  return [
+    el("div",{class:"seg"},
+      el("button",{class:S.teamTab==="games"?"on":"",onclick:()=>{S.teamTab="games";render();}},"משחקים"),
+      el("button",{class:S.teamTab==="players"?"on":"",onclick:()=>{S.teamTab="players";render();}},"שחקנים")),
+    S.teamTab==="games" ? vGames() : vPlayers(),
+  ];
+}
+function gameCard(g,past){
+  const d = new Date(g.game_date+"T12:00:00");
+  return el("div",{class:"card game"+(past?" past":"")},
+    el("div",{class:"date"},el("span",{},"יום "+DAYS[d.getDay()]),el("b",{},d.getDate()+"."+(d.getMonth()+1)),el("span",{},g.game_time||"")),
+    el("div",{class:"info"},
+      el("div",{style:"font-weight:700"},g.opponent ? "נגד "+g.opponent : "משחק"),
+      g.location ? el("div",{class:"row",style:"font-size:14px"},el("span",{class:"muted"},g.location),
+        el("a",{class:"back",style:"font-size:14px;margin:0",href:"https://waze.com/ul?navigate=yes&q="+encodeURIComponent(g.location),target:"_blank",rel:"noopener"},"ניווט")) : null,
+      g.result ? el("div",{style:"font-size:14px;font-weight:700"},"תוצאה: "+g.result) : null,
+      g.notes ? el("div",{class:"muted",style:"font-size:14px;white-space:pre-line"},g.notes) : null,
+      canGames() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editGame",g.id)},"עריכה") : null));
+}
+function vGames(){
+  const t = todayIso();
+  const up = S.games.filter(g=>g.game_date>=t), past = S.games.filter(g=>g.game_date<t).reverse();
+  return [
+    up.length ? up.map(g=>gameCard(g,false)) : el("p",{class:"muted center"},"אין משחקים קרובים ברשימה"),
+    canGames() ? el("button",{class:"btn full",onclick:()=>go("editGame",null)},"+ משחק חדש") : null,
+    past.length ? el("button",{class:"btn ghost full",style:"margin-top:10px",onclick:()=>{S.showPast=!S.showPast;render();}}, S.showPast?"הסתר משחקים קודמים":"משחקים קודמים ("+past.length+")") : null,
+    S.showPast ? [el("div",{style:"height:10px"}), past.map(g=>gameCard(g,true))] : null,
+  ];
+}
+function vPlayers(){
+  const list = [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he"));
+  return [
+    !isMember() ? el("div",{class:"card"},
+      el("div",{},"כדי לראות את מספרי הטלפון צריך להקליד פעם אחת את קוד הקבוצה."),
+      el("button",{class:"btn full",style:"margin-top:10px",onclick:()=>go("teamCode")},"הקלדת קוד הקבוצה")) : null,
+    list.map(p=>{
+      const ph = S.phones[p.name];
+      const chairs = S.chairs.filter(c=>c.player===p.name && c.status!=="לפח").map(c=>c.id);
+      return el("div",{class:"card pl"},
+        el("div",{class:"jersey"},p.jersey==null?"–":p.jersey),
+        el("div",{class:"info"},
+          el("div",{style:"font-weight:700"},p.name),
+          el("div",{class:"muted",style:"font-size:14px"},[chairs.length?"כיסא "+chairs.join(", "):null, ph||null].filter(Boolean).join(" · ")),
+          isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editPlayer",p.name)},"עריכה") : null),
+        ph ? el("a",{class:"icbtn",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞") : null,
+        ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
+    }),
+    isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
+  ];
+}
+function vTeamCode(){
+  let pw = "";
+  const submit = async e => {
+    try{ await login(CFG.teamEmail,pw.trim()); await load(); toast("הקוד נכון"); S.teamTab="players"; go("team",null,true); }
+    catch(err){ toast("הקוד לא נכון"); }
+  };
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"קוד הקבוצה"),
+    el("p",{class:"muted"},"את הקוד שולחים בקבוצת הוואטסאפ. מקלידים אותו פעם אחת, והטלפון זוכר."),
+    el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value,onkeydown:e=>{if(e.key==="Enter")submit();}}),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:submit},"אישור"),
+  ];
+}
+function vEditGame(id){
+  const g = id ? Object.assign({},S.games.find(x=>x.id===id)) : {game_date:todayIso()};
+  const f = (k,label,type,ph) => [el("label",{class:"l"},label), el("input",{class:"i",type:type||"text",value:g[k]||"",placeholder:ph||"",oninput:e=>g[k]=e.target.value.trim()||null})];
+  return [
+    el("button",{class:"back",onclick:back},"→ ביטול"),
+    el("h2",{},id?"עריכת משחק":"משחק חדש"),
+    f("game_date","תאריך","date"), f("game_time","שעה","time"),
+    f("opponent","נגד מי"), f("location","מקום","text","למשל: אולם הספורט קצרין"),
+    el("label",{class:"l"},"הערות"), el("textarea",{class:"i",placeholder:"למשל: הסעה יוצאת ב-17:30",oninput:e=>g.notes=e.target.value.trim()||null},g.notes||""),
+    f("result","תוצאה (אחרי המשחק)","text","למשל: 54-48 לנו"),
+    el("div",{style:"height:16px"}),
+    el("button",{class:"btn full",onclick:async e=>{
+      if (!g.game_date){ toast("חסר תאריך"); return; }
+      e.target.disabled = true;
+      try{
+        const body = {game_date:g.game_date,game_time:g.game_time||null,opponent:g.opponent||null,location:g.location||null,notes:g.notes||null,result:g.result||null};
+        const [saved] = id ? await rest("games?id=eq."+id,{method:"PATCH",body,prefer:"return=representation"})
+                           : await rest("games",{method:"POST",body,prefer:"return=representation"});
+        S.games = S.games.filter(x=>x.id!==saved.id).concat(saved).sort((a,b)=>a.game_date.localeCompare(b.game_date));
+        toast("נשמר"); go("team",null,true);
+      }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
+    }},"שמירה"),
+    id ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
+      if (!confirm("למחוק את המשחק?")) return;
+      try{ await rest("games?id=eq."+id,{method:"DELETE"}); S.games=S.games.filter(x=>x.id!==id); go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+    }},"מחיקת המשחק") : null,
+  ];
+}
+function vEditPlayer(name){
+  const p = name ? Object.assign({},S.players.find(x=>x.name===name)) : {};
+  let phone = name ? (S.phones[name]||"") : "";
+  return [
+    el("button",{class:"back",onclick:back},"→ ביטול"),
+    el("h2",{},name?"עריכת שחקן":"שחקן חדש"),
+    el("label",{class:"l"},"שם"), el("input",{class:"i",value:p.name||"",oninput:e=>p.name=e.target.value.trim()}),
+    el("label",{class:"l"},"מספר גופייה"), el("input",{class:"i",type:"number",inputmode:"numeric",value:p.jersey==null?"":p.jersey,oninput:e=>p.jersey=e.target.value===""?null:Number(e.target.value)}),
+    el("label",{class:"l"},"טלפון"), el("input",{class:"i",type:"tel",value:phone,placeholder:"050-0000000",oninput:e=>phone=e.target.value.trim()}),
+    el("p",{class:"muted",style:"font-size:13px"},"הטלפון מוצג רק למי שהקליד את קוד הקבוצה."),
+    el("div",{style:"height:8px"}),
+    el("button",{class:"btn full",onclick:async e=>{
+      if (!p.name){ toast("חסר שם"); return; }
+      e.target.disabled = true;
+      try{
+        const body = {name:p.name,jersey:p.jersey==null?null:p.jersey};
+        const [saved] = name ? await rest("players?name=eq."+encodeURIComponent(name),{method:"PATCH",body,prefer:"return=representation"})
+                             : await rest("players",{method:"POST",body,prefer:"return=representation"});
+        if (phone) await rest("player_contacts?on_conflict=name",{method:"POST",body:{name:saved.name,phone},prefer:"resolution=merge-duplicates"});
+        else if (name) await rest("player_contacts?name=eq."+encodeURIComponent(saved.name),{method:"DELETE"});
+        await load(); toast("נשמר"); S.teamTab="players"; go("team",null,true);
+      }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
+    }},"שמירה"),
+    name ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
+      if (!confirm("למחוק את "+name+"? הכיסא שלו יישאר בלי שחקן.")) return;
+      try{ await rest("players?name=eq."+encodeURIComponent(name),{method:"DELETE"}); await load(); S.teamTab="players"; go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+    }},"מחיקת השחקן") : null,
+  ];
+}
 function vLogin(){
   let email="", pw="";
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
-    el("h2",{},"כניסת מנהל"),
+    el("h2",{},"כניסה לעריכה"),
     el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",autocapitalize:"none",oninput:e=>email=e.target.value.trim().toLowerCase()}),
     el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
     el("div",{style:"height:16px"}),
-    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); toast("נכנסת כמנהל"); go("chairs",null,true); }catch(e){
+    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); await load(); toast(isAdmin()?"נכנסת כמנהל":"נכנסת"); go(isAdmin()?"chairs":"team",null,true); }catch(e){
       const m = String(e.message||"");
       toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
     } }},"כניסה"),
@@ -462,7 +616,7 @@ function vLogin(){
 
 /* ---------- routing & render ---------- */
 const history_ = [];
-function go(view,id,replace){ if (!replace) history_.push([S.tab,S.view]); if (["chairs","report","issues","stock"].includes(view)){ S.tab=view; S.view=null; } else S.view=[view,id]; render(); scrollTo(0,0); }
+function go(view,id,replace){ if (!replace) history_.push([S.tab,S.view]); if (["chairs","report","issues","stock","team"].includes(view)){ S.tab=view; S.view=null; } else S.view=[view,id]; render(); scrollTo(0,0); }
 function back(){ const p = history_.pop(); if (p){ S.tab=p[0]; S.view=p[1]; } else S.view=null; render(); }
 function render(keepFocus){
   const app = document.getElementById("app");
@@ -471,20 +625,20 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields}[v](id);
-  } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock}[S.tab]();
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,teamCode:vTeamCode}[v](id);
+  } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock,team:vTeam}[S.tab]();
   app.replaceChildren(...[content,
-    !S.view && !isAdmin() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסת מנהל")) : null].flat(Infinity).filter(Boolean));
+    !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
   if (focusPh){ const f = app.querySelector('[placeholder="'+focusPh+'"]'); if (f){ f.focus(); const n=f.value.length; try{f.setSelectionRange(n,n);}catch(e){} } }
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",!S.view && b.dataset.tab===S.tab));
   const oc = S.reports.filter(r=>r.status!=="טופל").length;
   const badge = document.getElementById("openCount"); badge.replaceChildren(oc ? el("span",{class:"badge"},oc) : "");
-  const ab = document.getElementById("adminBtn"); ab.hidden = !isAdmin();
+  const ab = document.getElementById("adminBtn"); ab.hidden = !isAdmin() && !canGames();
 }
 document.getElementById("tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if (b){ history_.length=0; go(b.dataset.tab,null,true); } });
-document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); toast("יצאת ממצב מנהל"); render(); });
+document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); S.phones={}; toast("יצאת מהחשבון"); render(); });
 (async()=>{
-  try{ await load(); render(); }
+  try{ if (session && !session.role) await fetchRole(); await load(); render(); }
   catch(e){ document.getElementById("app").replaceChildren(el("div",{class:"card center"},el("p",{},"לא הצלחתי לטעון את הנתונים."),el("button",{class:"btn",onclick:()=>location.reload()},"לנסות שוב"))); }
 })();
 </script>
