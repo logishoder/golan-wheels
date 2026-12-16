@@ -203,6 +203,8 @@ async function load(){
     S.codeOk = ok===true;
   } else S.codeOk = false;
   if (canGames()){ const pc = await rest("rpc/get_phones",{method:"POST",body:{p_code:accessCode}}).catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
+  S.codeNames = new Set();
+  if (isAdmin()){ const pl = await rest("rpc/admin_list_people",{method:"POST",body:{}}).catch(()=>[]) || []; pl.forEach(x=>S.codeNames.add(x.name)); }
   if (fields && fields.length){ S.fields = fields; S.fieldsDb = true; }
   chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
   Object.assign(S,{chairs,reports,stock,players,loaded:true});
@@ -521,7 +523,7 @@ function vPlayers(){
       return el("div",{class:"card pl"},
         el("div",{class:"jersey"},p.jersey==null?"–":p.jersey),
         el("div",{class:"info"},
-          el("div",{style:"font-weight:700"},p.name),
+          el("div",{style:"font-weight:700"},p.name, S.codeNames&&S.codeNames.has(p.name)?el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," 🔑 יש קוד גישה"):null),
           el("div",{class:"muted",style:"font-size:14px"},[chairs.length?"כיסא "+chairs.join(", "):null, ph||null].filter(Boolean).join(" · ")),
           isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editPlayer",p.name)},"עריכה") : null),
         ph ? el("a",{class:"icbtn",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞") : null,
@@ -629,7 +631,7 @@ function vAccess(){
     try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
   };
-  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף תפעול הנבחרת. הקוד בהודעה הבאה, כדי שיהיה קל להעתיק אותו.\n\nמה לעשות (פעם אחת בלבד):\n\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, אז נא לא להעביר לאחרים 🙏";
+  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף תפעול הנבחרת.\n\nמה לעשות (פעם אחת בלבד):\n\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, אז נא לא להעביר לאחרים.\n\nהקוד:\n"+st.shown.code;
   const waNumber = name=>{ let d=String(S.phones[name]||"").replace(/\D/g,""); if(!d) return ""; if(d.startsWith("00")) d=d.slice(2); if(d.startsWith("0")) d="972"+d.slice(1); return d; };
   const sendWa = text=>{
     const n = waNumber(st.shown.name);
@@ -643,9 +645,8 @@ function vAccess(){
     st.shown ? el("div",{class:"card",style:"border-color:var(--brand)"},
       el("div",{},"הקוד של "+st.shown.name+" (מוצג רק עכשיו):"),
       el("div",{style:"font-size:28px;font-weight:800;letter-spacing:3px;text-align:center;direction:ltr;margin:10px 0"},st.shown.code),
-      el("p",{class:"muted",style:"font-size:13px"},"שולחים שתי הודעות, לפי הסדר. כך אפשר להעתיק את הקוד לבד."),
-      el("button",{class:"btn full",onclick:()=>sendWa(msgText())},"1. שליחת ההוראות"),
-      el("button",{class:"btn full",style:"margin-top:8px",onclick:()=>sendWa(st.shown.code)},"2. שליחת הקוד לבד")) : null,
+      el("button",{class:"btn full",onclick:()=>sendWa(msgText())},"שליחה בוואטסאפ"),
+      el("p",{class:"muted",style:"font-size:13px"},"ההודעה נפתחת מוכנה, והקוד בשורה האחרונה. כדי שיהיה קל להעתיק אותו: גזור את השורה האחרונה, שלח את ההודעה, והדבק את הקוד בהודעה שנייה.")) : null,
     st.shown ? el("p",{class:"muted",style:"font-size:13px"},"הקוד מוצג רק עכשיו ואינו נשמר באופן שאפשר לקרוא אותו אחר כך. אם הוא אבד, לוחצים על \"קוד חדש\" ליד השם ושולחים שוב.") : null,
     st.list===null ? el("p",{class:"muted"},"טוען...") : null,
     st.error ? el("div",{class:"card"},"לא הצלחתי לטעון. צריך להריץ את עדכון 5 במסד הנתונים.") : null,
