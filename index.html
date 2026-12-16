@@ -128,6 +128,9 @@ const DEFAULT_FIELDS = [
 /* ---------- data layer (Supabase REST, no library) ---------- */
 let session = null;
 try { session = JSON.parse(localStorage.getItem("gw_session") || "null"); } catch (e) {}
+let accessCode = null;
+try { accessCode = localStorage.getItem("gw_code") || null; } catch (e) {}
+function saveCode(c){ accessCode = c; try { c ? localStorage.setItem("gw_code", c) : localStorage.removeItem("gw_code"); } catch (e) {} }
 function saveSession(s){ session = s; try { s ? localStorage.setItem("gw_session", JSON.stringify(s)) : localStorage.removeItem("gw_session"); } catch (e) {} }
 async function token(){
   if (!session) return null;
@@ -181,9 +184,9 @@ async function upload(folder,file){
 }
 
 /* ---------- state ---------- */
-const S = {chairs:[],reports:[],stock:[],players:[],games:[],phones:{},teamTab:"games",showPast:false,fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
+const S = {chairs:[],reports:[],stock:[],players:[],games:[],phones:{},codeOk:false,access:null,teamTab:"games",showPast:false,fields:DEFAULT_FIELDS,fieldsDb:false,loaded:false,tab:"chairs",view:null,q:"",archive:false,showDone:false,draft:null};
 const isAdmin = () => !!session && session.role==="admin";
-const canGames = () => !!session && (session.role==="admin" || session.role==="games");
+const canGames = () => (!!session && (session.role==="admin" || session.role==="games")) || (!!accessCode && S.codeOk);
 async function load(){
   const [chairs,reports,stock,players] = await Promise.all([
     rest("chairs?select=*"),
@@ -194,7 +197,12 @@ async function load(){
   const fields = await rest("chair_fields?select=*&order=sort.asc").catch(()=>null);
   S.games = await rest("games?select=*&order=game_date.asc").catch(()=>[]) || [];
   S.phones = {};
-  if (canGames()){ const pc = await rest("player_contacts?select=*").catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
+  if (accessCode){
+    const ok = await rest("rpc/check_code",{method:"POST",body:{p_code:accessCode}}).catch(()=>undefined);
+    if (ok===false) saveCode(null);
+    S.codeOk = ok===true;
+  } else S.codeOk = false;
+  if (canGames()){ const pc = await rest("rpc/get_phones",{method:"POST",body:{p_code:accessCode}}).catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
   if (fields && fields.length){ S.fields = fields; S.fieldsDb = true; }
   chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
   Object.assign(S,{chairs,reports,stock,players,loaded:true});
@@ -520,6 +528,7 @@ function vPlayers(){
         ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
     }),
     isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
+    isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.access=null;go("access");}},"🔑 ניהול גישה: מי רואה טלפונים ועורך משחקים") : null,
   ];
 }
 function vEditGame(id){
@@ -538,15 +547,15 @@ function vEditGame(id){
       e.target.disabled = true;
       try{
         const body = {game_date:g.game_date,game_time:g.game_time||null,opponent:g.opponent||null,location:g.location||null,notes:g.notes||null,result:g.result||null};
-        const [saved] = id ? await rest("games?id=eq."+id,{method:"PATCH",body,prefer:"return=representation"})
-                           : await rest("games",{method:"POST",body,prefer:"return=representation"});
+        const res = await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:id||null,p_date:body.game_date,p_time:body.game_time,p_opponent:body.opponent,p_location:body.location,p_notes:body.notes,p_result:body.result}});
+        const saved = Array.isArray(res) ? res[0] : res;
         S.games = S.games.filter(x=>x.id!==saved.id).concat(saved).sort((a,b)=>a.game_date.localeCompare(b.game_date));
         toast("נשמר"); go("team",null,true);
       }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
     }},"שמירה"),
     id ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
       if (!confirm("למחוק את המשחק?")) return;
-      try{ await rest("games?id=eq."+id,{method:"DELETE"}); S.games=S.games.filter(x=>x.id!==id); go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
+      try{ await rest("rpc/delete_game",{method:"POST",body:{p_code:accessCode,p_id:id}}); S.games=S.games.filter(x=>x.id!==id); go("team",null,true); }catch(e){ toast("המחיקה נכשלה"); }
     }},"מחיקת המשחק") : null,
   ];
 }
@@ -559,7 +568,7 @@ function vEditPlayer(name){
     el("label",{class:"l"},"שם"), el("input",{class:"i",value:p.name||"",oninput:e=>p.name=e.target.value.trim()}),
     el("label",{class:"l"},"מספר גופייה"), el("input",{class:"i",type:"number",inputmode:"numeric",value:p.jersey==null?"":p.jersey,oninput:e=>p.jersey=e.target.value===""?null:Number(e.target.value)}),
     el("label",{class:"l"},"טלפון"), el("input",{class:"i",type:"tel",value:phone,placeholder:"050-0000000",oninput:e=>phone=e.target.value.trim()}),
-    el("p",{class:"muted",style:"font-size:13px"},"הטלפון מוצג רק לך ולרחמים, אחרי כניסה."),
+    el("p",{class:"muted",style:"font-size:13px"},"הטלפון מוצג רק למנהלי הקבוצה, אחרי כניסה עם קוד אישי."),
     el("div",{style:"height:8px"}),
     el("button",{class:"btn full",onclick:async e=>{
       if (!p.name){ toast("חסר שם"); return; }
@@ -580,17 +589,70 @@ function vEditPlayer(name){
   ];
 }
 function vLogin(){
-  let email="", pw="";
+  let code="", email="", pw="";
+  const tryCode = async()=>{
+    const c = code.trim(); if (!c){ toast("הקלד את הקוד"); return; }
+    try{
+      const ok = await rest("rpc/check_code",{method:"POST",body:{p_code:c}});
+      if (ok!==true){ toast("הקוד לא נכון"); return; }
+      saveCode(c); await load(); toast("נכנסת"); S.teamTab="players"; go("team",null,true);
+    }catch(e){ toast("הכניסה נכשלה"); }
+  };
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
     el("h2",{},"כניסה לעריכה"),
-    el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",autocapitalize:"none",oninput:e=>email=e.target.value.trim().toLowerCase()}),
-    el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
-    el("div",{style:"height:16px"}),
-    el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); await load(); toast(isAdmin()?"נכנסת כמנהל":"נכנסת"); go(isAdmin()?"chairs":"team",null,true); }catch(e){
-      const m = String(e.message||"");
-      toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
-    } }},"כניסה"),
+    el("label",{class:"l"},"קוד אישי"),
+    el("input",{class:"i",autocapitalize:"characters",autocomplete:"off",placeholder:"למשל ABCD-2345",style:"letter-spacing:2px;direction:ltr;text-align:center",oninput:e=>code=e.target.value,onkeydown:e=>{if(e.key==="Enter")tryCode();}}),
+    el("p",{class:"muted",style:"font-size:13px"},"את הקוד מקבלים מאבי. מקלידים פעם אחת, והטלפון זוכר."),
+    el("button",{class:"btn full",onclick:tryCode},"כניסה"),
+    el("details",{class:"hd",style:"margin-top:26px"},
+      el("summary",{},"כניסת מנהל עם מייל"),
+      el("label",{class:"l"},"מייל"), el("input",{class:"i",type:"email",autocomplete:"username",autocapitalize:"none",oninput:e=>email=e.target.value.trim().toLowerCase()}),
+      el("label",{class:"l"},"סיסמה"), el("input",{class:"i",type:"password",autocomplete:"current-password",oninput:e=>pw=e.target.value}),
+      el("div",{style:"height:12px"}),
+      el("button",{class:"btn full",onclick:async()=>{ try{ await login(email,pw); await load(); toast(isAdmin()?"נכנסת כמנהל":"נכנסת"); go(isAdmin()?"chairs":"team",null,true); }catch(e){
+        const m = String(e.message||"");
+        toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
+      } }},"כניסה")),
+  ];
+}
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newCode(){ const a = new Uint32Array(8); crypto.getRandomValues(a); const c = [...a].map(n=>CODE_CHARS[n%CODE_CHARS.length]).join(""); return c.slice(0,4)+"-"+c.slice(4); }
+function vAccess(){
+  const st = S.access = S.access || {list:undefined,shown:null,name:""};
+  if (st.list===undefined){
+    st.list = null;
+    rest("rpc/admin_list_people",{method:"POST",body:{}}).then(l=>{st.list=l||[];render();}).catch(()=>{st.list=[];st.error=true;render();});
+  }
+  const give = async (name)=>{
+    const code = newCode();
+    try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
+    catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
+  };
+  const share = ()=>{
+    const t = "שלום "+st.shown.name+",\nהקוד האישי שלך לדף של הנבחרת:\n"+st.shown.code+"\nהכניסה כאן (בתחתית הדף, כניסה לעריכה):\n"+location.origin+location.pathname;
+    location.href = "https://wa.me/?text="+encodeURIComponent(t);
+  };
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"ניהול גישה"),
+    el("p",{class:"muted"},"מי שיש לו קוד אישי רואה את הטלפונים של השחקנים ועורך משחקים. אפשר לבטל קוד של אדם אחד בלי להשפיע על האחרים."),
+    st.shown ? el("div",{class:"card",style:"border-color:var(--brand)"},
+      el("div",{},"הקוד של "+st.shown.name+" (מוצג רק עכשיו):"),
+      el("div",{style:"font-size:28px;font-weight:800;letter-spacing:3px;text-align:center;direction:ltr;margin:10px 0"},st.shown.code),
+      el("button",{class:"btn full",onclick:share},"שליחה בוואטסאפ"),
+      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(st.shown.code);toast("הועתק");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקה")) : null,
+    st.list===null ? el("p",{class:"muted"},"טוען...") : null,
+    st.error ? el("div",{class:"card"},"לא הצלחתי לטעון. צריך להריץ את עדכון 5 במסד הנתונים.") : null,
+    (st.list||[]).map(p=>el("div",{class:"card row",style:"justify-content:space-between"},
+      el("strong",{},p.name),
+      el("span",{class:"row"},
+        el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("ליצור קוד חדש ל"+p.name+"? הקוד הישן יפסיק לעבוד.")) give(p.name); }},"קוד חדש"),
+        el("button",{class:"btn ghost sm",onclick:async()=>{ if(!confirm("להסיר את הגישה של "+p.name+"?")) return; try{ await rest("rpc/admin_remove_person",{method:"POST",body:{p_name:p.name}}); st.list=undefined; render(); }catch(e){ toast("ההסרה נכשלה"); } }},"הסרה")))),
+    el("label",{class:"l"},"הוספת אדם"),
+    el("input",{class:"i",placeholder:"שם",value:st.name,oninput:e=>st.name=e.target.value}),
+    el("div",{style:"height:10px"}),
+    el("button",{class:"btn full",onclick:()=>{ const n=(st.name||"").trim(); if(!n){toast("חסר שם");return;} give(n); }},"+ יצירת קוד"),
   ];
 }
 
@@ -605,7 +667,7 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer}[v](id);
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess}[v](id);
   } else content = {chairs:vChairs,report:vReport,issues:vIssues,stock:vStock,team:vTeam}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
@@ -616,7 +678,7 @@ function render(keepFocus){
   const ab = document.getElementById("adminBtn"); ab.hidden = !isAdmin() && !canGames();
 }
 document.getElementById("tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if (b){ history_.length=0; go(b.dataset.tab,null,true); } });
-document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); S.phones={}; toast("יצאת מהחשבון"); render(); });
+document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); saveCode(null); S.codeOk=false; S.phones={}; toast("יצאת מהחשבון"); render(); });
 (async()=>{
   try{ if (session && !session.role) await fetchRole(); await load(); render(); }
   catch(e){ document.getElementById("app").replaceChildren(el("div",{class:"card center"},el("p",{},"לא הצלחתי לטעון את הנתונים."),el("button",{class:"btn",onclick:()=>location.reload()},"לנסות שוב"))); }
