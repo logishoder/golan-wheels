@@ -631,7 +631,7 @@ function vAccess(){
     try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
   };
-  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף תפעול הנבחרת.\n\nמה לעשות (פעם אחת בלבד):\n\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, אז נא לא להעביר לאחרים.\n\nהקוד:\n"+st.shown.code;
+  const msgText = ()=>"שלום "+st.shown.name+",\nבהודעה הבאה תקבל את הקוד האישי שלך לדף תפעול נבחרת הגולן בכסא גלגלים. זה מאפשר לראות ולשנות את רשימת המשחקים והשחקנים.\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים או מדביקים את הקוד ולוחצים \"כניסה\".\n\nהקוד אישי, אז נא לא להעביר לאחרים.\nתודה ובהצלחה!\n\n"+st.shown.code;
   const waNumber = name=>{ let d=String(S.phones[name]||"").replace(/\D/g,""); if(!d) return ""; if(d.startsWith("00")) d=d.slice(2); if(d.startsWith("0")) d="972"+d.slice(1); return d; };
   const sendWa = text=>{
     const n = waNumber(st.shown.name);
