@@ -629,9 +629,9 @@ function vAccess(){
     try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
   };
+  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף ציוד הנבחרת: "+st.shown.code+"\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, לא להעביר לאחרים. אם מחליפים טלפון, אבי יוצר קוד חדש.";
   const share = ()=>{
-    const t = "שלום "+st.shown.name+",\nהקוד האישי שלך לדף של הנבחרת:\n"+st.shown.code+"\nהכניסה כאן (בתחתית הדף, כניסה לעריכה):\n"+location.origin+location.pathname;
-    location.href = "https://wa.me/?text="+encodeURIComponent(t);
+    location.href = "https://wa.me/?text="+encodeURIComponent(msgText());
   };
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
@@ -641,7 +641,8 @@ function vAccess(){
       el("div",{},"הקוד של "+st.shown.name+" (מוצג רק עכשיו):"),
       el("div",{style:"font-size:28px;font-weight:800;letter-spacing:3px;text-align:center;direction:ltr;margin:10px 0"},st.shown.code),
       el("button",{class:"btn full",onclick:share},"שליחה בוואטסאפ"),
-      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(st.shown.code);toast("הועתק");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקה")) : null,
+      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(msgText());toast("ההודעה הועתקה");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקת ההודעה")) : null,
+    st.shown ? el("p",{class:"muted",style:"font-size:13px"},"הקוד מוצג רק עכשיו ואינו נשמר באופן שאפשר לקרוא אותו אחר כך. אם הוא אבד, לוחצים על \"קוד חדש\" ליד השם ושולחים שוב.") : null,
     st.list===null ? el("p",{class:"muted"},"טוען...") : null,
     st.error ? el("div",{class:"card"},"לא הצלחתי לטעון. צריך להריץ את עדכון 5 במסד הנתונים.") : null,
     (st.list||[]).map(p=>el("div",{class:"card row",style:"justify-content:space-between"},
@@ -650,7 +651,12 @@ function vAccess(){
         el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("ליצור קוד חדש ל"+p.name+"? הקוד הישן יפסיק לעבוד.")) give(p.name); }},"קוד חדש"),
         el("button",{class:"btn ghost sm",onclick:async()=>{ if(!confirm("להסיר את הגישה של "+p.name+"?")) return; try{ await rest("rpc/admin_remove_person",{method:"POST",body:{p_name:p.name}}); st.list=undefined; render(); }catch(e){ toast("ההסרה נכשלה"); } }},"הסרה")))),
     el("label",{class:"l"},"הוספת אדם"),
-    el("input",{class:"i",placeholder:"שם",value:st.name,oninput:e=>st.name=e.target.value}),
+    (()=>{ const have=new Set((st.list||[]).map(p=>p.name)); const opts=S.players.map(p=>p.name).filter(n=>!have.has(n)).sort((a,b)=>a.localeCompare(b,"he"));
+      const sel=el("select",{class:"i",onchange:e=>{st.name=e.target.value; st.other=e.target.value==="__other"; if(st.other) st.name=""; render();}},
+        el("option",{value:""},"בחר שחקן מהרשימה"),
+        ...opts.map(n=>el("option",{value:n,selected:st.name===n&&!st.other},n)),
+        el("option",{value:"__other",selected:!!st.other},"אדם אחר (להקליד שם)"));
+      return st.other ? [sel, el("input",{class:"i",placeholder:"שם",style:"margin-top:8px",value:st.name,oninput:e=>st.name=e.target.value})] : sel; })(),
     el("div",{style:"height:10px"}),
     el("button",{class:"btn full",onclick:()=>{ const n=(st.name||"").trim(); if(!n){toast("חסר שם");return;} give(n); }},"+ יצירת קוד"),
   ];
