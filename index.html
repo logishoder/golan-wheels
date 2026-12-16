@@ -75,7 +75,9 @@ textarea.i{min-height:90px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 .hint{white-space:pre-line;color:var(--muted);font-size:14px;margin:4px 0 6px}
 details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;font-size:14px}
-.chipbtn{border:1px solid var(--line);background:var(--chip);color:var(--brand);border-radius:999px;padding:4px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.icbtn.sm{width:34px;height:34px;font-size:16px}
+.chipbtn{white-space:nowrap;border:1px solid var(--line);background:var(--chip);color:var(--brand);border-radius:999px;padding:4px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.ghostchip{background:none;color:var(--ink);font-weight:400}
 .seg{display:flex;background:var(--chip);border-radius:12px;padding:4px;margin-bottom:12px}
 .seg button{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-weight:700;padding:8px;border-radius:9px}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -85,7 +87,7 @@ details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;f
 .game .date span{font-size:12px;color:var(--muted)}
 .game .info{flex:1;min-width:0}
 .game.past{opacity:.7}
-.pl{display:flex;gap:10px;align-items:center}
+.pl{display:flex;gap:12px;align-items:flex-start}
 .pl .jersey{min-width:42px;height:42px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:flex;align-items:center;justify-content:center;font-weight:800}
 .pl .info{flex:1;min-width:0}
 .icbtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--chip);display:inline-flex;align-items:center;justify-content:center;font-size:19px;text-decoration:none;color:var(--ink)}
@@ -528,14 +530,15 @@ function vPlayers(){
       return el("div",{class:"card pl"},
         el("div",{class:"jersey"},p.jersey==null?"–":p.jersey),
         el("div",{class:"info"},
-          el("div",{style:"font-weight:700"},p.name, S.codeNames&&S.codeNames.has(p.name)?el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," 🔑 יש קוד גישה"):null),
-          chairs.length || ph ? el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:2px"},
+          el("div",{style:"font-weight:700"},p.name, S.codeNames&&S.codeNames.has(p.name)?el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," 🔑"):null),
+          chairs.length ? el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:6px"},
             chairs.map(id=>el("button",{class:"chipbtn",onclick:()=>go("chair",id)},"כיסא "+id+" ›")),
-            ph ? el("span",{class:"muted",style:"font-size:14px"},ph) : null) : null,
-          isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editPlayer",p.name)},"עריכה") : null),
-        chairs.length ? el("button",{class:"chipbtn","aria-label":"דיווח על תקלה",style:"background:none;color:var(--ink);font-weight:400",onclick:()=>{S.draft={chair_id:chairs[0]};go("report");}},"🔧 דווח") : null,
-        ph ? el("a",{class:"icbtn",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞") : null,
-        ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
+            el("button",{class:"chipbtn ghostchip","aria-label":"דיווח על תקלה",onclick:()=>{S.draft={chair_id:chairs[0]};go("report");}},"🔧 דווח")) : null,
+          ph ? el("div",{class:"row",style:"gap:8px;margin-top:8px"},
+            el("span",{class:"muted",style:"direction:ltr;white-space:nowrap"},ph),
+            el("a",{class:"icbtn sm",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞"),
+            el("a",{class:"icbtn sm",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬")) : null,
+          isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:6px 0 0;display:block",onclick:()=>go("editPlayer",p.name)},"עריכה") : null));
     }),
     isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.access=null;go("access");}},"🔑 ניהול גישה: מי רואה טלפונים ועורך משחקים") : null,
@@ -662,10 +665,8 @@ function makeXlsx(sheetName, header, rows, widths){
   ]);
 }
 function deliverFile(blob, filename){
-  const file = new File([blob],filename,{type:blob.type});
-  if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(()=>{}); return; }
   const a = el("a",{href:URL.createObjectURL(blob),download:filename}); document.body.append(a); a.click(); a.remove();
-  toast("הקובץ ירד לתיקיית ההורדות: "+filename);
+  toast("הקובץ ירד: "+filename+". אפשר למצוא אותו בהורדות");
 }
 function exportPlayers(){
   const rows = [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he")).map(p=>[
