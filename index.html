@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14532d">
+<meta name="theme-color" content="#0e46d7">
 <title>ציוד נבחרת הגולן</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{
-  --bg:#f4f5f2;--card:#fff;--ink:#1c1f1a;--muted:#5e6659;--line:#dde1d8;
-  --brand:#14532d;--brand-ink:#fff;--ok:#15803d;--warn:#d97706;--bad:#b91c1c;--gray:#9ca3af;
-  --chip:#eef1ea;--radius:14px;
+  --bg:#f3f5fa;--card:#fff;--ink:#1a1d26;--muted:#5b6475;--line:#dde2ee;
+  --brand:#0e46d7;--brand-ink:#fff;--ok:#15803d;--warn:#d97706;--bad:#b91c1c;--gray:#9ca3af;
+  --chip:#e9eefb;--radius:14px;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#111410;--card:#1b1f19;--ink:#eef1ea;--muted:#a3ab9c;--line:#2c3229;
-  --brand:#22c55e;--brand-ink:#06210f;--chip:#262c23;
+  --bg:#0f1218;--card:#181c25;--ink:#eef1fa;--muted:#a3aabd;--line:#2a3040;
+  --brand:#7ea2ff;--brand-ink:#07163f;--chip:#222a3b;
 }}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
@@ -501,7 +501,7 @@ function gameCard(g,past){
   return el("div",{class:"card game"+(past?" past":"")},
     el("div",{class:"date"},el("span",{},"יום "+DAYS[d.getDay()]),el("b",{},d.getDate()+"."+(d.getMonth()+1)),el("span",{},g.game_time||"")),
     el("div",{class:"info"},
-      el("div",{style:"font-weight:700"},g.opponent ? "נגד "+g.opponent : "משחק"),
+      el("div",{style:"font-weight:700"},g.opponent ? "נגד "+g.opponent : "משחק", g.round ? el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," · מחזור "+g.round) : null),
       g.location ? el("div",{class:"row",style:"font-size:14px"},el("span",{class:"muted"},g.location),
         el("a",{class:"back",style:"font-size:14px;margin:0",href:"https://waze.com/ul?navigate=yes&q="+encodeURIComponent(g.location),target:"_blank",rel:"noopener"},"ניווט")) : null,
       g.result ? el("div",{style:"font-size:14px;font-weight:700"},"תוצאה: "+g.result) : null,
@@ -544,7 +544,7 @@ function vEditGame(id){
     el("button",{class:"back",onclick:back},"→ ביטול"),
     el("h2",{},id?"עריכת משחק":"משחק חדש"),
     f("game_date","תאריך","date"), f("game_time","שעה","time"),
-    f("opponent","נגד מי"), f("location","מקום","text","למשל: אולם הספורט קצרין"),
+    f("round","מחזור","text","מספר, למשל 5"), f("opponent","נגד מי"), f("location","מקום","text","למשל: אולם הספורט קצרין"),
     el("label",{class:"l"},"הערות"), el("textarea",{class:"i",placeholder:"למשל: הסעה יוצאת ב-17:30",oninput:e=>g.notes=e.target.value.trim()||null},g.notes||""),
     f("result","תוצאה (אחרי המשחק)","text","למשל: 54-48 לנו"),
     el("div",{style:"height:16px"}),
@@ -552,8 +552,8 @@ function vEditGame(id){
       if (!g.game_date){ toast("חסר תאריך"); return; }
       e.target.disabled = true;
       try{
-        const body = {game_date:g.game_date,game_time:g.game_time||null,opponent:g.opponent||null,location:g.location||null,notes:g.notes||null,result:g.result||null};
-        const res = await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:id||null,p_date:body.game_date,p_time:body.game_time,p_opponent:body.opponent,p_location:body.location,p_notes:body.notes,p_result:body.result}});
+        const body = {game_date:g.game_date,game_time:g.game_time||null,opponent:g.opponent||null,location:g.location||null,notes:g.notes||null,result:g.result||null,round:g.round||null};
+        const res = await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:id||null,p_date:body.game_date,p_time:body.game_time,p_opponent:body.opponent,p_location:body.location,p_notes:body.notes,p_result:body.result,...(body.round?{p_round:body.round}:{})}});
         const saved = Array.isArray(res) ? res[0] : res;
         S.games = S.games.filter(x=>x.id!==saved.id).concat(saved).sort((a,b)=>a.game_date.localeCompare(b.game_date));
         toast("נשמר"); go("team",null,true);
@@ -646,7 +646,7 @@ function makeXlsx(sheetName, header, rows, widths){
   let data = '<row r="1" ht="24" customHeight="1">'+header.map((h,i)=>cell(h,i,1,1)).join("")+'</row>';
   rows.forEach((r,k)=>{ const n=k+2, st = k%2 ? 3 : 2; data += '<row r="'+n+'">'+r.map((v,i)=>cell(v,i,n,st)).join("")+'</row>'; });
   const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("")+'</cols><sheetData>'+data+'</sheetData></worksheet>';
-  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="12"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1B5E37"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEDED"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="49" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="12"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0E46D7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCE5FB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF9FB1DD"/></left><right style="thin"><color rgb="FF9FB1DD"/></right><top style="thin"><color rgb="FF9FB1DD"/></top><bottom style="thin"><color rgb="FF9FB1DD"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="49" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   return zipStore([
     ["[Content_Types].xml",X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
@@ -671,8 +671,8 @@ function exportPlayers(){
 }
 function exportGames(){
   const rows = [...S.games].sort((a,b)=>a.game_date.localeCompare(b.game_date)).map(g=>{ const d=new Date(g.game_date+"T12:00:00");
-    return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(), DAYS[d.getDay()], g.game_time||"", g.opponent||"", g.location||"", g.notes||"", g.result||""]; });
-  deliverFile(makeXlsx("משחקים",["תאריך","יום","שעה","יריבה","מיקום","הערות","תוצאה"],rows,[13,10,9,28,38,34,12]),"games.xlsx");
+    return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(), DAYS[d.getDay()], g.game_time||"", g.round||"", g.opponent||"", g.location||"", g.notes||"", g.result||""]; });
+  deliverFile(makeXlsx("משחקים",["תאריך","יום","שעה","מחזור","יריבה","מיקום","הערות","תוצאה"],rows,[13,10,9,10,28,38,34,12]),"games.xlsx");
 }
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function newCode(){ const a = new Uint32Array(8); crypto.getRandomValues(a); const c = [...a].map(n=>CODE_CHARS[n%CODE_CHARS.length]).join(""); return c.slice(0,4)+"-"+c.slice(4); }
