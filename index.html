@@ -530,6 +530,7 @@ function vPlayers(){
         ph ? el("a",{class:"icbtn",href:"https://wa.me/"+intlPhone(ph),target:"_blank",rel:"noopener","aria-label":"וואטסאפ"},"💬") : null);
     }),
     isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
+    canGames() ? el("button",{class:"btn full",style:"margin-top:8px",onclick:exportPlayers},"📤 ייצוא שחקנים וטלפונים לאקסל") : null,
     canGames() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.imp=null;go("importPhones");}},"📥 ייבוא טלפונים מקובץ") : null,
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.access=null;go("access");}},"🔑 ניהול גישה: מי רואה טלפונים ועורך משחקים") : null,
   ];
@@ -618,6 +619,20 @@ function vLogin(){
         toast(m.includes("not_confirmed") ? "המשתמש עדיין לא אושר" : (m.includes("invalid") ? "מייל או סיסמה לא נכונים" : "הכניסה נכשלה (קוד: "+m+")"));
       } }},"כניסה")),
   ];
+}
+function exportPlayers(){
+  const q = x=>'"'+String(x==null?"":x).replace(/"/g,'""')+'"';
+  const rows = [["שם","מספר חולצה","טלפון","כיסא"]];
+  [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he")).forEach(p=>{
+    const ch = S.chairs.filter(c=>c.player===p.name && c.status!=="לפח").map(c=>c.id).join(" ");
+    const ph = S.phones[p.name]||""; rows.push([p.name, p.jersey==null?"":p.jersey, ph, ch]);
+  });
+  const csv = "\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n");
+  const blob = new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const file = new File([blob],"players-phones.csv",{type:"text/csv"});
+  if (navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(()=>{}); return; }
+  const a = el("a",{href:URL.createObjectURL(blob),download:"players-phones.csv"}); document.body.append(a); a.click(); a.remove();
+  toast("הקובץ ירד");
 }
 function parsePhones(text){
   const norm = x=>String(x).replace(/["'״׳\u200f\u200e]/g,"").replace(/\s+/g," ").trim();
