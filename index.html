@@ -629,9 +629,12 @@ function vAccess(){
     try{ await rest("rpc/admin_set_person",{method:"POST",body:{p_name:name,p_code:code}}); st.shown={name,code}; st.name=""; st.list=undefined; render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 5?"); }
   };
-  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף ציוד הנבחרת: "+st.shown.code+"\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, לא להעביר לאחרים. אם מחליפים טלפון, אבי יוצר קוד חדש.";
+  const msgText = ()=>"שלום "+st.shown.name+",\nזה הקוד האישי שלך לדף תפעול הנבחרת:\n"+st.shown.code+"\n\nמה לעשות (פעם אחת בלבד):\n1. פותחים את הדף: "+location.origin+location.pathname+"\n2. לוחצים על לשונית \"קבוצה\", ובתחתית הדף על \"כניסה לעריכה\".\n3. מקלידים את הקוד ולוחצים \"כניסה\".\n\nבזכות זה תראה את הטלפונים של השחקנים ותוכל לערוך משחקים. הטלפון זוכר אותך. הקוד אישי, אז נא לא להעביר לאחרים 🙏";
+  const waNumber = name=>{ let d=String(S.phones[name]||"").replace(/\D/g,""); if(!d) return ""; if(d.startsWith("00")) d=d.slice(2); if(d.startsWith("0")) d="972"+d.slice(1); return d; };
   const share = ()=>{
-    location.href = "https://wa.me/?text="+encodeURIComponent(msgText());
+    const n = waNumber(st.shown.name);
+    if (!n) toast("אין טלפון שמור לשם הזה, בחר צ'אט ידנית");
+    location.href = "https://wa.me/"+n+"?text="+encodeURIComponent(msgText());
   };
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
@@ -640,8 +643,9 @@ function vAccess(){
     st.shown ? el("div",{class:"card",style:"border-color:var(--brand)"},
       el("div",{},"הקוד של "+st.shown.name+" (מוצג רק עכשיו):"),
       el("div",{style:"font-size:28px;font-weight:800;letter-spacing:3px;text-align:center;direction:ltr;margin:10px 0"},st.shown.code),
-      el("button",{class:"btn full",onclick:share},"שליחה בוואטסאפ"),
-      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(msgText());toast("ההודעה הועתקה");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקת ההודעה")) : null,
+      el("button",{class:"btn full",onclick:share},"שליחה בוואטסאפ לאדם"),
+      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(st.shown.code);toast("הקוד הועתק");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקת הקוד בלבד"),
+      el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{ try{navigator.clipboard.writeText(msgText());toast("ההודעה הועתקה");}catch(e){toast("לא הצלחתי להעתיק");} }},"העתקת ההודעה המלאה")) : null,
     st.shown ? el("p",{class:"muted",style:"font-size:13px"},"הקוד מוצג רק עכשיו ואינו נשמר באופן שאפשר לקרוא אותו אחר כך. אם הוא אבד, לוחצים על \"קוד חדש\" ליד השם ושולחים שוב.") : null,
     st.list===null ? el("p",{class:"muted"},"טוען...") : null,
     st.error ? el("div",{class:"card"},"לא הצלחתי לטעון. צריך להריץ את עדכון 5 במסד הנתונים.") : null,
