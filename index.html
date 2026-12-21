@@ -75,6 +75,10 @@ textarea.i{min-height:90px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 .hint{white-space:pre-line;color:var(--muted);font-size:14px;margin:4px 0 6px}
 details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;font-size:14px}
+table.pv{border-collapse:collapse;font-size:13px;white-space:nowrap;width:100%}
+table.pv th{background:var(--brand);color:var(--brand-ink);padding:6px 10px;text-align:right}
+table.pv td{padding:5px 10px;border:1px solid var(--line);text-align:right}
+table.pv tbody tr:nth-child(even) td{background:var(--chip)}
 .icbtn.sm{width:34px;height:34px;font-size:16px}
 .chipbtn{white-space:nowrap;border:1px solid var(--line);background:var(--chip);color:var(--brand);border-radius:999px;padding:4px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .ghostchip{background:none;color:var(--ink);font-weight:400}
@@ -685,7 +689,7 @@ function expCols(which){
     {k:"notes",label:"הערות",def:false,w:34,val:g=>g.notes||""},
     {k:"res",label:"תוצאה",def:false,w:12,val:g=>g.result||""}];
   return [
-    {k:"jersey",label:"מספר חולצה",def:false,w:14,val:p=>p.jersey==null?"":p.jersey},
+    {k:"jersey",label:"מספר שחקן",def:false,w:14,val:p=>p.jersey==null?"":p.jersey},
     {k:"phone",label:"טלפון",def:true,w:16,val:p=>fmtPhone(S.phones[p.name])},
     {k:"chair",label:"כיסא",def:true,w:14,val:p=>S.chairs.filter(c=>c.player===p.name && c.status!=="לפח").map(c=>c.id).join(", ")},
     ...((S.gear||[]).map(g=>({k:"g"+g.id,label:g.name,def:false,w:20,val:p=>S.sizes[p.name+"|"+g.id]||""})))];
@@ -694,29 +698,35 @@ function expSel(which){ let saved=null; try{ saved=JSON.parse(localStorage.getIt
   const cols=expCols(which); return new Set(cols.filter(c=>saved?saved.includes(c.k):c.def).map(c=>c.k)); }
 function vExport(which){
   const cols = expCols(which), sel = expSel(which);
+  const prev = el("div",{style:"overflow-x:auto;margin-top:14px"});
+  const drawPrev = ()=>{ const d=exportData(which,cols.filter(c=>sel.has(c.k)));
+    prev.replaceChildren(el("div",{class:"muted",style:"font-size:13px;margin-bottom:6px"},"תצוגה מקדימה ("+d.rows.length+" שורות):"),
+      el("table",{class:"pv"},el("thead",{},el("tr",{},d.header.map(h=>el("th",{},h)))),el("tbody",{},d.rows.map(r=>el("tr",{},r.map(v=>el("td",{},String(v==null?"":v)))))))); };
+  drawPrev();
   const title = which==="games" ? "ייצוא משחקים לאקסל" : "ייצוא שחקנים לאקסל";
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
     el("h2",{},title),
     el("p",{class:"muted"},(which==="games"?"התאריך":"השם")+" תמיד נכלל. מסמנים אילו עוד עמודות להוסיף."),
     cols.map(c=>el("label",{class:"card row",style:"gap:12px;cursor:pointer"},
-      el("input",{type:"checkbox",checked:sel.has(c.k),style:"width:22px;height:22px",onchange:e=>{ e.target.checked?sel.add(c.k):sel.delete(c.k); try{localStorage.setItem("gw_exp_"+which,JSON.stringify([...sel]));}catch(x){} }}),
+      el("input",{type:"checkbox",checked:sel.has(c.k),style:"width:22px;height:22px",onchange:e=>{ e.target.checked?sel.add(c.k):sel.delete(c.k); try{localStorage.setItem("gw_exp_"+which,JSON.stringify([...sel]));}catch(x){} drawPrev(); }}),
       el("span",{},c.label))),
+    prev,
     el("div",{style:"height:10px"}),
     el("button",{class:"btn full",onclick:()=>{ const chosen=cols.filter(c=>sel.has(c.k)); which==="games"?exportGames(chosen):exportPlayers(chosen); }},"הורדת קובץ אקסל"),
   ];
 }
-function exportPlayers(chosen){
-  const cols = chosen || expCols("players").filter(c=>c.def);
+function exportData(which, cols){
+  if (which==="games"){
+    const rows = [...S.games].sort((a,b)=>a.game_date.localeCompare(b.game_date)).map(g=>{ const d=new Date(g.game_date+"T12:00:00");
+      return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(),...cols.map(c=>c.val(g))]; });
+    return {sheet:"משחקים",header:["תאריך",...cols.map(c=>c.label)],rows,widths:[13,...cols.map(c=>c.w)],file:"games.xlsx"};
+  }
   const rows = [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he")).map(p=>[p.name,...cols.map(c=>c.val(p))]);
-  deliverFile(makeXlsx("שחקנים",["שם",...cols.map(c=>c.label)],rows,[22,...cols.map(c=>c.w)]),"players.xlsx");
+  return {sheet:"שחקנים",header:["שם",...cols.map(c=>c.label)],rows,widths:[22,...cols.map(c=>c.w)],file:"players.xlsx"};
 }
-function exportGames(chosen){
-  const cols = chosen || expCols("games").filter(c=>c.def);
-  const rows = [...S.games].sort((a,b)=>a.game_date.localeCompare(b.game_date)).map(g=>{ const d=new Date(g.game_date+"T12:00:00");
-    return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(),...cols.map(c=>c.val(g))]; });
-  deliverFile(makeXlsx("משחקים",["תאריך",...cols.map(c=>c.label)],rows,[13,...cols.map(c=>c.w)]),"games.xlsx");
-}
+function exportPlayers(chosen){ const d=exportData("players",chosen||expCols("players").filter(c=>c.def)); deliverFile(makeXlsx(d.sheet,d.header,d.rows,d.widths),d.file); }
+function exportGames(chosen){ const d=exportData("games",chosen||expCols("games").filter(c=>c.def)); deliverFile(makeXlsx(d.sheet,d.header,d.rows,d.widths),d.file); }
 function vSizes(name){
   const mgr = canGames(); let me=null; try{ me=localStorage.getItem("gw_me"); }catch(e){}
   const st = S.szv = S.szv && S.szv.name===name ? S.szv : {name,map:undefined};
