@@ -182,7 +182,7 @@ async function shrink(file){
 async function upload(folder,file){
   const blob = await shrink(file);
   const path = folder+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".jpg";
-  const r = await fetch(CFG.url+"/storage/v1/object/photos/"+path,{method:"POST",headers:await hdrs({"Content-Type":blob.type||"image/jpeg","x-upsert":"true"}),body:blob});
+  const r = await fetch(CFG.url+"/storage/v1/object/photos/"+path,{method:"POST",headers:await hdrs({"Content-Type":blob.type||"image/jpeg"}),body:blob});
   if (!r.ok) throw new Error(await r.text());
   return path;
 }
@@ -209,6 +209,9 @@ async function load(){
   if (canGames()){ const pc = await rest("rpc/get_phones",{method:"POST",body:{p_code:accessCode}}).catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
   S.codeNames = new Set();
   if (isAdmin()){ const pl = await rest("rpc/admin_list_people",{method:"POST",body:{}}).catch(()=>[]) || []; pl.forEach(x=>S.codeNames.add(x.name)); }
+  S.gear = await rest("gear_types?select=*&order=sort.asc,id.asc").catch(()=>[]) || [];
+  S.sizes = {};
+  if (canGames()){ const al = await rest("rpc/get_all_sizes",{method:"POST",body:{p_code:accessCode||null}}).catch(()=>[]) || []; al.forEach(x=>S.sizes[x.player+"|"+x.gear_id]=x.size); }
   if (fields && fields.length){ S.fields = fields; S.fieldsDb = true; }
   chairs.sort((a,b)=>(parseInt(a.id)||0)-(parseInt(b.id)||0) || a.id.localeCompare(b.id));
   Object.assign(S,{chairs,reports,stock,players,loaded:true});
@@ -333,11 +336,12 @@ function vReport(){
       e.target.disabled = true; e.target.textContent = "שולח...";
       try{
         const row = {chair_id:d.chair_id||null,kind:d.kind,description:(d.description||"").trim()||null,reporter:d.reporter||null};
-        if (file) row.photo_path = await upload("reports",file);
+        let photoFailed = false;
+        if (file){ try{ row.photo_path = await upload("reports",file); }catch(pe){ photoFailed = true; } }
         const [saved] = await rest("reports",{method:"POST",body:row,prefer:"return=representation"});
-        S.reports.unshift(saved); S.draft = null; toast("הדיווח נשלח, תודה!");
+        S.reports.unshift(saved); S.draft = null; toast(photoFailed ? "הדיווח נשלח, אבל התמונה לא עלתה" : "הדיווח נשלח, תודה!");
         if (isAdmin()) go(saved.chair_id ? "chair" : "issues", saved.chair_id, true); else go("players",null,true);
-      }catch(err){ toast("השליחה נכשלה, נסה שוב"); e.target.disabled=false; e.target.textContent="שליחה"; }
+      }catch(err){ toast("השליחה נכשלה: "+String(err&&err.message||err).slice(0,80)); e.target.disabled=false; e.target.textContent="שליחה"; }
     }},"שליחה"));
   return form;
 }
@@ -495,7 +499,7 @@ function vTeam(which){
   return [
     el("div",{class:"row",style:"justify-content:space-between;margin-bottom:10px"},
       el("h2",{style:"margin:0"},which==="games"?"משחקים":"שחקנים"),
-      canGames() ? el("button",{class:"btn ghost sm",style:"padding:9px 12px;white-space:nowrap","aria-label":"ייצוא לאקסל",onclick:()=>which==="games"?exportGames():exportPlayers()},"📤 אקסל") : null),
+      canGames() ? el("button",{class:"btn ghost sm",style:"padding:9px 12px;white-space:nowrap","aria-label":"ייצוא לאקסל",onclick:()=>go("export",which)},"📤 אקסל") : null),
     which==="games" ? vGames() : vPlayers(),
   ];
 }
@@ -534,6 +538,7 @@ function vPlayers(){
           chairs.length ? el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:6px"},
             chairs.map(id=>el("button",{class:"chipbtn",onclick:()=>go("chair",id)},"כיסא "+id+" ›")),
             el("button",{class:"chipbtn ghostchip","aria-label":"דיווח על תקלה",onclick:()=>{S.draft={chair_id:chairs[0]};go("report");}},"🔧 דווח")) : null,
+          S.gear&&S.gear.length ? el("div",{style:"margin-top:6px"},el("button",{class:"chipbtn ghostchip",onclick:()=>{S.szv=null;go("sizes",p.name);}},"👕 מידות"+(canGames()?sizeSummary(p.name):""))) : null,
           ph ? el("div",{class:"row",style:"gap:8px;margin-top:8px"},
             el("span",{class:"muted",style:"direction:ltr;white-space:nowrap"},ph),
             el("a",{class:"icbtn sm",href:"tel:"+ph.replace(/[^\d+]/g,""),"aria-label":"התקשרות"},"📞"),
@@ -541,6 +546,7 @@ function vPlayers(){
           isAdmin() ? el("button",{class:"back",style:"font-size:14px;margin:6px 0 0;display:block",onclick:()=>go("editPlayer",p.name)},"עריכה") : null));
     }),
     isAdmin() ? el("button",{class:"btn ghost full",onclick:()=>go("editPlayer",null)},"+ שחקן חדש") : null,
+    isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>go("gear")},"👕 ניהול פריטים ומידות") : null,
     isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>{S.access=null;go("access");}},"🔑 ניהול גישה: מי רואה טלפונים ועורך משחקים") : null,
   ];
 }
@@ -668,16 +674,112 @@ function deliverFile(blob, filename){
   const a = el("a",{href:URL.createObjectURL(blob),download:filename}); document.body.append(a); a.click(); a.remove();
   toast("הקובץ ירד: "+filename+". אפשר למצוא אותו בהורדות");
 }
-function exportPlayers(){
-  const rows = [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he")).map(p=>[
-    p.name, p.jersey==null?"":p.jersey, fmtPhone(S.phones[p.name]),
-    S.chairs.filter(c=>c.player===p.name && c.status!=="לפח").map(c=>c.id).join(", ")]);
-  deliverFile(makeXlsx("שחקנים",["שם","מספר חולצה","טלפון","כיסא"],rows,[22,14,16,14]),"players-phones.xlsx");
+function sizeSummary(name){ const v=(S.gear||[]).map(g=>S.sizes[name+"|"+g.id]).filter(Boolean); return v.length ? " · "+v.join(", ") : ""; }
+function expCols(which){
+  if (which==="games") return [
+    {k:"day",label:"יום",def:true,w:10,val:g=>DAYS[new Date(g.game_date+"T12:00:00").getDay()]},
+    {k:"time",label:"שעה",def:true,w:9,val:g=>g.game_time||""},
+    {k:"round",label:"מחזור",def:false,w:10,val:g=>g.round||""},
+    {k:"opp",label:"יריבה",def:true,w:28,val:g=>g.opponent||""},
+    {k:"loc",label:"מיקום",def:true,w:38,val:g=>g.location||""},
+    {k:"notes",label:"הערות",def:false,w:34,val:g=>g.notes||""},
+    {k:"res",label:"תוצאה",def:false,w:12,val:g=>g.result||""}];
+  return [
+    {k:"jersey",label:"מספר חולצה",def:false,w:14,val:p=>p.jersey==null?"":p.jersey},
+    {k:"phone",label:"טלפון",def:true,w:16,val:p=>fmtPhone(S.phones[p.name])},
+    {k:"chair",label:"כיסא",def:true,w:14,val:p=>S.chairs.filter(c=>c.player===p.name && c.status!=="לפח").map(c=>c.id).join(", ")},
+    ...((S.gear||[]).map(g=>({k:"g"+g.id,label:g.name,def:false,w:20,val:p=>S.sizes[p.name+"|"+g.id]||""})))];
 }
-function exportGames(){
+function expSel(which){ let saved=null; try{ saved=JSON.parse(localStorage.getItem("gw_exp_"+which)||"null"); }catch(e){}
+  const cols=expCols(which); return new Set(cols.filter(c=>saved?saved.includes(c.k):c.def).map(c=>c.k)); }
+function vExport(which){
+  const cols = expCols(which), sel = expSel(which);
+  const title = which==="games" ? "ייצוא משחקים לאקסל" : "ייצוא שחקנים לאקסל";
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},title),
+    el("p",{class:"muted"},(which==="games"?"התאריך":"השם")+" תמיד נכלל. מסמנים אילו עוד עמודות להוסיף."),
+    cols.map(c=>el("label",{class:"card row",style:"gap:12px;cursor:pointer"},
+      el("input",{type:"checkbox",checked:sel.has(c.k),style:"width:22px;height:22px",onchange:e=>{ e.target.checked?sel.add(c.k):sel.delete(c.k); try{localStorage.setItem("gw_exp_"+which,JSON.stringify([...sel]));}catch(x){} }}),
+      el("span",{},c.label))),
+    el("div",{style:"height:10px"}),
+    el("button",{class:"btn full",onclick:()=>{ const chosen=cols.filter(c=>sel.has(c.k)); which==="games"?exportGames(chosen):exportPlayers(chosen); }},"הורדת קובץ אקסל"),
+  ];
+}
+function exportPlayers(chosen){
+  const cols = chosen || expCols("players").filter(c=>c.def);
+  const rows = [...S.players].sort((a,b)=>a.name.localeCompare(b.name,"he")).map(p=>[p.name,...cols.map(c=>c.val(p))]);
+  deliverFile(makeXlsx("שחקנים",["שם",...cols.map(c=>c.label)],rows,[22,...cols.map(c=>c.w)]),"players.xlsx");
+}
+function exportGames(chosen){
+  const cols = chosen || expCols("games").filter(c=>c.def);
   const rows = [...S.games].sort((a,b)=>a.game_date.localeCompare(b.game_date)).map(g=>{ const d=new Date(g.game_date+"T12:00:00");
-    return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(), DAYS[d.getDay()], g.game_time||"", g.round||"", g.opponent||"", g.location||"", g.notes||"", g.result||""]; });
-  deliverFile(makeXlsx("משחקים",["תאריך","יום","שעה","מחזור","יריבה","מיקום","הערות","תוצאה"],rows,[13,10,9,10,28,38,34,12]),"games.xlsx");
+    return [String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(),...cols.map(c=>c.val(g))]; });
+  deliverFile(makeXlsx("משחקים",["תאריך",...cols.map(c=>c.label)],rows,[13,...cols.map(c=>c.w)]),"games.xlsx");
+}
+function vSizes(name){
+  const mgr = canGames(); let me=null; try{ me=localStorage.getItem("gw_me"); }catch(e){}
+  const st = S.szv = S.szv && S.szv.name===name ? S.szv : {name,map:undefined};
+  S.szv = st;
+  if (st.map===undefined){
+    st.map = null;
+    if (mgr){ st.map={}; (S.gear||[]).forEach(g=>{ const v=S.sizes[name+"|"+g.id]; if(v) st.map[g.id]=v; }); }
+    else rest("rpc/get_player_sizes",{method:"POST",body:{p_player:name}}).then(l=>{ st.map={}; (l||[]).forEach(x=>st.map[x.gear_id]=x.size); render(); }).catch(()=>{ st.map={}; render(); });
+  }
+  const canEdit = mgr || me===name;
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"מידות · "+name),
+    st.map===null ? el("p",{class:"muted"},"טוען...") : null,
+    !canEdit ? el("div",{class:"card"},
+      el("p",{style:"margin-top:0"},"כדי למלא מידות, צריך לאשר שזה אתה."),
+      el("button",{class:"btn full",onclick:()=>{ try{localStorage.setItem("gw_me",name);}catch(e){} render(); }},"אני "+name)) : null,
+    st.map && canEdit ? (S.gear||[]).map(g=>el("div",{class:"card"},
+      el("label",{class:"l",style:"margin-top:0"},g.name),
+      el("select",{class:"i",onchange:async e=>{
+        const v=e.target.value;
+        try{ await rest("rpc/set_size",{method:"POST",body:{p_player:name,p_gear:g.id,p_size:v||null}});
+          if (v) st.map[g.id]=v; else delete st.map[g.id];
+          if (mgr){ if (v) S.sizes[name+"|"+g.id]=v; else delete S.sizes[name+"|"+g.id]; }
+          toast("נשמר"); }catch(err){ toast("השמירה נכשלה. הרצת את עדכון 9?"); }
+      }},
+        el("option",{value:""},"לא נבחר"),
+        (g.sizes||[]).map(z=>el("option",{value:z,selected:st.map[g.id]===z},z))))) : null,
+    !(S.gear||[]).length ? el("p",{class:"muted"},"עדיין לא הוגדרו פריטים.") : null,
+    isAdmin() ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:()=>go("gear")},"ניהול פריטים ומידות") : null,
+  ];
+}
+function vGear(){
+  const st = S.gearEdit = S.gearEdit || {id:null,name:"",sizes:""};
+  const reload = async()=>{ S.gear = await rest("gear_types?select=*&order=sort.asc,id.asc").catch(()=>S.gear)||[]; };
+  const parse = t=>[...new Set(String(t).split(/[,\n]/).map(x=>x.trim()).filter(Boolean))];
+  return [
+    el("button",{class:"back",onclick:()=>{S.gearEdit=null;back();}},"→ חזרה"),
+    el("h2",{},"פריטים ומידות"),
+    el("p",{class:"muted"},"כל פריט (חולצת חימום, סוודר, מכנסיים ועוד) עם רשימת המידות שלו. השחקנים בוחרים מתוך הרשימה."),
+    (S.gear||[]).map(g=>el("div",{class:"card row",style:"justify-content:space-between"},
+      el("div",{},el("strong",{},g.name),el("div",{class:"muted",style:"font-size:13px;direction:ltr;text-align:right"},(g.sizes||[]).join(", "))),
+      el("button",{class:"btn ghost sm",onclick:()=>{ st.id=g.id; st.name=g.name; st.sizes=(g.sizes||[]).join(", "); render(); }},"עריכה"))),
+    el("h3",{},st.id?"עריכת פריט":"פריט חדש"),
+    el("label",{class:"l"},"שם הפריט"),
+    el("input",{class:"i",value:st.name,oninput:e=>st.name=e.target.value}),
+    el("label",{class:"l"},"מידות, מופרדות בפסיק"),
+    el("textarea",{class:"i",rows:2,style:"direction:ltr",placeholder:"XS, S, M, L, XL, 2XL",oninput:e=>st.sizes=e.target.value},st.sizes),
+    el("div",{style:"height:12px"}),
+    el("button",{class:"btn full",onclick:async()=>{
+      const name=st.name.trim(), sizes=parse(st.sizes); if(!name||!sizes.length){ toast("חסר שם או מידות"); return; }
+      try{
+        if (st.id) await rest("gear_types?id=eq."+st.id,{method:"PATCH",body:{name,sizes}});
+        else await rest("gear_types",{method:"POST",body:{name,sizes,sort:(S.gear||[]).length+1}});
+        await reload(); S.gearEdit=null; toast("נשמר"); render();
+      }catch(e){ toast("השמירה נכשלה. השם כבר קיים?"); }
+    }},"שמירה"),
+    st.id ? el("button",{class:"btn ghost full",style:"margin-top:8px",onclick:async()=>{
+      if(!confirm("למחוק את הפריט ואת כל המידות שמולאו בו?")) return;
+      try{ await rest("gear_types?id=eq."+st.id,{method:"DELETE"}); await reload(); S.gearEdit=null; toast("נמחק"); render(); }catch(e){ toast("המחיקה נכשלה"); }
+    }},"מחיקת הפריט") : null,
+    st.id ? el("button",{class:"back",style:"margin-top:8px",onclick:()=>{S.gearEdit=null;render();}},"ביטול עריכה") : null,
+  ];
 }
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function newCode(){ const a = new Uint32Array(8); crypto.getRandomValues(a); const c = [...a].map(n=>CODE_CHARS[n%CODE_CHARS.length]).join(""); return c.slice(0,4)+"-"+c.slice(4); }
@@ -740,7 +842,7 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,report:vReport}[v](id);
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,report:vReport,sizes:vSizes,gear:vGear,export:vExport}[v](id);
   } else content = {games:()=>vTeam("games"),players:()=>vTeam("players"),chairs:vChairs,issues:vIssues,stock:vStock}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
