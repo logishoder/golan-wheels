@@ -537,19 +537,21 @@ function gameTimes(g){
   return {kind:"away",depart:fromMin(depart),meet:fromMin(depart-15)};
 }
 function upcomingEvents(){
-  const out=[], now=new Date(), todayS=todayIso();
-  for(let k=0;k<10;k++){ const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+k,12); const iso=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-    const dow=d.getDay(); const tt = dow===1?"18:30":dow===3?"19:15":null; if(!tt) continue;
-    out.push({key:"t|"+iso,kind:"training",date:iso,time:tt,title:"אימון",off:S.off&&S.off.has(iso),meet:tt}); }
-  S.games.filter(g=>g.game_date>=todayS).slice(0,3).forEach(g=>{ const t=gameTimes(g);
-    out.push({key:"g|"+g.id,kind:"game",date:g.game_date,time:g.game_time||"",title:"משחק נגד "+(g.opponent||""),game:g,times:t}); });
-  return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).slice(0,4);
+  const out=[], now=new Date(), todayS=todayIso(), nowMin=now.getHours()*60+now.getMinutes();
+  const todays=S.games.filter(g=>g.game_date===todayS);
+  todays.forEach(g=>{ const t=gameTimes(g), st=toMin(g.game_time);
+    const close = t && t.depart ? toMin(t.depart)+30 : (st==null?1440:st+30);
+    out.push({key:"g|"+g.id,kind:"game",date:g.game_date,time:g.game_time||"",title:"משחק נגד "+(g.opponent||""),game:g,times:t,locked:nowMin>close}); });
+  const dow=now.getDay(), tt = dow===1?"18:30":dow===3?"19:15":null;
+  if (tt && !todays.length) out.push({key:"t|"+todayS,kind:"training",date:todayS,time:tt,title:"אימון",off:S.off&&S.off.has(todayS),meet:tt,locked:nowMin>toMin(tt)+30});
+  return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
 }
 function vEvents(){
   const evs=upcomingEvents(); if(!evs.length) return null;
   let me=null; try{ me=localStorage.getItem("gw_me"); }catch(e){}
   const answer=async(key,val)=>{
     if(!me){ toast("קודם בחר מי אתה"); return; }
+    if((evs.find(e=>e.key===key)||{}).locked){ toast("הסקר ננעל"); return; }
     const cur=(S.att.find(a=>a.event_key===key&&a.player===me)||{}).answer, nv=cur===val?null:val;
     try{ await rest("rpc/set_attendance",{method:"POST",body:{p_key:key,p_player:me,p_answer:nv}});
       S.att=S.att.filter(a=>!(a.event_key===key&&a.player===me)); if(nv) S.att.push({event_key:key,player:me,answer:nv}); render(); }
@@ -558,9 +560,13 @@ function vEvents(){
   const names=S.players.map(p=>p.name).sort((a,b)=>a.localeCompare(b,"he"));
   const LBL={yes:"מגיע",no:"לא מגיע",later:"אעדכן בהמשך"};
   return el("div",{style:"margin-bottom:6px"},
-    el("h3",{style:"margin:0 0 8px"},"הקרובים"),
-    el("select",{class:"i",style:"margin-bottom:10px",onchange:e=>{ me=e.target.value||null; try{ me?localStorage.setItem("gw_me",me):localStorage.removeItem("gw_me"); }catch(x){} render(); }},
-      el("option",{value:""},"מי אתה? (לענות על נוכחות)"), names.map(n=>el("option",{value:n,selected:n===me},n))),
+    el("h3",{style:"margin:0 0 8px"},"היום"),
+    me ? el("div",{class:"muted",style:"font-size:14px;margin-bottom:8px"},"עונה בתור: "+me+" · ",
+        el("button",{class:"back",style:"font-size:13px;margin:0;display:inline;font-weight:400;text-decoration:underline",onclick:()=>{ try{localStorage.removeItem("gw_me");}catch(x){} render(); }},"טעיתי בשם"))
+      : el("div",{class:"card",style:"border-color:var(--brand)"},
+          el("div",{style:"font-weight:700;margin-bottom:6px"},"בחר את שמך, פעם אחת בלבד"),
+          el("select",{class:"i",onchange:e=>{ if(!e.target.value) return; try{ localStorage.setItem("gw_me",e.target.value); }catch(x){} render(); }},
+            el("option",{value:""},"בחר שם"), names.map(n=>el("option",{value:n},n)))),
     evs.map(ev=>{
       const d=new Date(ev.date+"T12:00:00"), rows=S.att.filter(a=>a.event_key===ev.key), mine=(rows.find(a=>a.player===me)||{}).answer;
       const timeLine = ev.kind==="training" ? "בשעה "+ev.time
@@ -570,7 +576,8 @@ function vEvents(){
       return el("div",{class:"card",style:ev.off?"opacity:.6":""},
         el("div",{style:"font-weight:700"},ev.title+" · יום "+DAYS[d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)),
         el("div",{class:"muted",style:"font-size:14px"},ev.off?"האימון בוטל":timeLine),
-        !ev.off ? el("div",{class:"row",style:"gap:6px;margin-top:8px;flex-wrap:wrap"},
+        ev.locked&&!ev.off ? el("div",{class:"muted",style:"font-size:13px;margin-top:6px"},"הסקר ננעל, אי אפשר לשנות תשובה.") : null,
+        !ev.off ? el("div",{class:"row",style:"gap:6px;margin-top:8px;flex-wrap:wrap;"+(ev.locked?"opacity:.5;pointer-events:none":"")},
           ["yes","no","later"].map(v=>el("button",{class:"chipbtn"+(mine===v?"":" ghostchip"),style:mine===v?"background:var(--brand);color:var(--brand-ink)":"",onclick:()=>answer(ev.key,v)},LBL[v]))) : null,
         !ev.off ? ["yes","no","later"].map(v=>{ const l=rows.filter(a=>a.answer===v).map(a=>a.player); return l.length ? el("div",{style:"font-size:14px;margin-top:6px"},el("strong",{},LBL[v]+" ("+l.length+"): "),l.join(", ")) : null; }) : null,
         !ev.off ? (()=>{ const un=names.filter(n=>!rows.find(a=>a.player===n)); return un.length ? el("details",{class:"hd"},el("summary",{},"לא ענו ("+un.length+")"),el("div",{style:"font-size:14px"},un.join(", "))) : null; })() : null,
