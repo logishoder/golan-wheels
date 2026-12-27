@@ -511,11 +511,30 @@ function vTeam(which){
   ];
 }
 function leagueOur(){ const L=S.league; if(!L||!L.standings) return null; const i=L.standings.findIndex(t=>t.name.includes(L.teamKey)); return i<0?null:{rank:i+1,t:L.standings[i],n:L.standings.length}; }
+const normTeam = x=>String(x||"").replace(/[\s"'״׳\-–.]+/g,"");
+function portalGame(g, list){
+  const o=normTeam(g.opponent), key=S.league.teamKey; if(!o) return null;
+  return (list||[]).find(x=>{ const other=normTeam(x.home.includes(key)?x.away:x.home); return other&&(other.includes(o)||o.includes(other)); });
+}
 function leagueResult(g){
-  const L=S.league; if(!L||!L.results) return null; const [y,m,d]=g.game_date.split("-"); const ds=d+"/"+m+"/"+y;
-  const r=L.results.find(x=>x.date===ds && typeof x.homeScore==="number" && typeof x.awayScore==="number"); if(!r) return null;
+  const L=S.league; if(!L||!L.results) return null;
+  const r=portalGame(g,L.results); if(!r||typeof r.homeScore!=="number"||typeof r.awayScore!=="number") return null;
   const home=r.home.includes(L.teamKey), us=home?r.homeScore:r.awayScore, them=home?r.awayScore:r.homeScore;
   return {text:us+"-"+them+(us>them?" ניצחון":" הפסד"),win:us>them};
+}
+function iso2dm(d){ const [y,m,dd]=d.split("-"); return dd+"/"+m+"/"+y; }
+function gameAlerts(){
+  const L=S.league, t=todayIso(), out=[]; if(!L) return out;
+  for (const g of S.games){
+    if (!g.opponent) continue;
+    if (g.game_date < t){
+      if (!g.result && !leagueResult(g)) out.push("המשחק נגד "+g.opponent+" ("+iso2dm(g.game_date)+") עבר ואין לו תוצאה. אולי נדחה? בדוק תאריך חדש או הוסף תוצאה.");
+    } else {
+      const up=portalGame(g,L.upcoming);
+      if (up && up.date && up.date!==iso2dm(g.game_date)) out.push("בפורטל המשחק נגד "+g.opponent+" מופיע ב-"+up.date+", ובדף שלנו ב-"+iso2dm(g.game_date)+".");
+    }
+  }
+  return out;
 }
 function leagueCard(){
   const o=leagueOur(); if(!o) return null;
@@ -552,6 +571,7 @@ function vGames(){
   const t = todayIso();
   const up = S.games.filter(g=>g.game_date>=t), past = S.games.filter(g=>g.game_date<t).reverse();
   return [
+    canGames() && gameAlerts().length ? el("div",{class:"card",style:"border-color:var(--warn)"},el("strong",{},"⚠ שים לב"),gameAlerts().map(a=>el("div",{style:"font-size:14px;margin-top:6px"},a))) : null,
     leagueCard(),
     up.length ? up.map(g=>gameCard(g,false)) : el("p",{class:"muted center"},"אין משחקים קרובים ברשימה"),
     canGames() ? el("button",{class:"btn full",onclick:()=>go("editGame",null)},"+ משחק חדש") : null,
