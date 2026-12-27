@@ -549,26 +549,31 @@ function upcomingEvents(){
 function vEvents(){
   const evs=upcomingEvents(); if(!evs.length) return null;
   let me=null; try{ me=localStorage.getItem("gw_me"); }catch(e){}
+  const mgr=canGames(), actor = mgr ? (S.proxy||me) : me;
   const answer=async(key,val)=>{
-    if(!me){ toast("קודם בחר מי אתה"); return; }
+    if(!actor){ toast(mgr?"קודם בחר בשם מי לענות":"קודם בחר מי אתה"); return; }
     if((evs.find(e=>e.key===key)||{}).locked){ toast("הסקר ננעל"); return; }
-    const cur=(S.att.find(a=>a.event_key===key&&a.player===me)||{}).answer, nv=cur===val?null:val;
-    try{ await rest("rpc/set_attendance",{method:"POST",body:{p_key:key,p_player:me,p_answer:nv}});
-      S.att=S.att.filter(a=>!(a.event_key===key&&a.player===me)); if(nv) S.att.push({event_key:key,player:me,answer:nv}); render(); }
+    const cur=(S.att.find(a=>a.event_key===key&&a.player===actor)||{}).answer, nv=cur===val?null:val;
+    try{ await rest("rpc/set_attendance",{method:"POST",body:{p_key:key,p_player:actor,p_answer:nv}});
+      S.att=S.att.filter(a=>!(a.event_key===key&&a.player===actor)); if(nv) S.att.push({event_key:key,player:actor,answer:nv}); render(); }
     catch(e){ toast("השמירה נכשלה. הרצת את עדכון 12?"); }
   };
   const names=S.players.map(p=>p.name).sort((a,b)=>a.localeCompare(b,"he"));
   const LBL={yes:"מגיע",no:"לא מגיע",later:"אעדכן בהמשך"};
   return el("div",{style:"margin-bottom:6px"},
     el("h3",{style:"margin:0 0 8px"},"היום"),
-    me ? el("div",{class:"muted",style:"font-size:14px;margin-bottom:8px"},"עונה בתור: "+me+" · ",
-        el("button",{class:"back",style:"font-size:13px;margin:0;display:inline;font-weight:400;text-decoration:underline",onclick:()=>{ try{localStorage.removeItem("gw_me");}catch(x){} render(); }},"טעיתי בשם"))
+    mgr ? el("div",{class:"card"},
+        el("label",{class:"l",style:"margin-top:0"},"ענה בשם"),
+        el("select",{class:"i",onchange:e=>{ S.proxy=e.target.value||null; render(); }},
+          el("option",{value:""},me?"אני ("+me+")":"בחר שחקן"), names.filter(n=>n!==me).map(n=>el("option",{value:n,selected:n===S.proxy},n))),
+        el("button",{class:"back",style:"font-size:13px;margin:8px 0 0;font-weight:400;text-decoration:underline",onclick:()=>{ const u=location.origin+location.pathname+"?resetme=1"; try{ navigator.clipboard.writeText(u); toast("הקישור לאיפוס שם הועתק"); }catch(x){ toast(u); } }},"העתקת קישור לאיפוס שם של שחקן שטעה"))
+    : me ? el("div",{class:"muted",style:"font-size:14px;margin-bottom:8px"},"עונה בתור: "+me)
       : el("div",{class:"card",style:"border-color:var(--brand)"},
           el("div",{style:"font-weight:700;margin-bottom:6px"},"בחר את שמך, פעם אחת בלבד"),
           el("select",{class:"i",onchange:e=>{ if(!e.target.value) return; try{ localStorage.setItem("gw_me",e.target.value); }catch(x){} render(); }},
             el("option",{value:""},"בחר שם"), names.map(n=>el("option",{value:n},n)))),
     evs.map(ev=>{
-      const d=new Date(ev.date+"T12:00:00"), rows=S.att.filter(a=>a.event_key===ev.key), mine=(rows.find(a=>a.player===me)||{}).answer;
+      const d=new Date(ev.date+"T12:00:00"), rows=S.att.filter(a=>a.event_key===ev.key), mine=(rows.find(a=>a.player===actor)||{}).answer;
       const timeLine = ev.kind==="training" ? "בשעה "+ev.time
         : ev.times && ev.times.kind==="home" ? "משחק בבית ב-"+ev.time+" · התייצבות באולם ב-"+ev.times.meet
         : ev.times && ev.times.depart ? "משחק חוץ ב-"+ev.time+" · יציאה "+ev.times.depart+" · התייצבות "+ev.times.meet+" (חישוב משוער)"
@@ -967,6 +972,7 @@ function render(keepFocus){
 document.getElementById("tabs").addEventListener("click",e=>{ const b=e.target.closest("button"); if (b){ history_.length=0; go(b.dataset.tab,null,true); } });
 document.getElementById("adminBtn").addEventListener("click",()=>{ saveSession(null); saveCode(null); S.codeOk=false; S.phones={}; toast("יצאת מהחשבון"); render(); });
 (async()=>{
+  try{ if (/[?&]resetme=1/.test(location.search)){ localStorage.removeItem("gw_me"); history.replaceState(null,"",location.pathname); setTimeout(()=>toast("הבחירה של השם אופסה. בחר שוב"),600); } }catch(e){}
   try{ if (session && !session.role) await fetchRole(); await load(); render(); }
   catch(e){ document.getElementById("app").replaceChildren(el("div",{class:"card center"},el("p",{},"לא הצלחתי לטעון את הנתונים."),el("button",{class:"btn",onclick:()=>location.reload()},"לנסות שוב"))); }
 })();
