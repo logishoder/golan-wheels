@@ -78,6 +78,8 @@ details.hd{margin:8px 0 0}details.hd summary{color:var(--brand);cursor:pointer;f
 table.pv{border-collapse:collapse;font-size:13px;white-space:nowrap;width:100%}
 table.pv th{background:var(--brand);color:var(--brand-ink);padding:6px 10px;text-align:right}
 table.pv td{padding:5px 10px;border:1px solid var(--line);text-align:right}
+table.pv.lg{font-size:13px;white-space:normal}
+table.pv.lg th,table.pv.lg td{padding:5px 4px}
 table.pv tbody tr:nth-child(even) td{background:var(--chip)}
 .icbtn.sm{width:34px;height:34px;font-size:16px}
 .chipbtn{white-space:nowrap;border:1px solid var(--line);background:var(--chip);color:var(--brand);border-radius:999px;padding:4px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
@@ -213,6 +215,7 @@ async function load(){
   if (canGames()){ const pc = await rest("rpc/get_phones",{method:"POST",body:{p_code:accessCode}}).catch(()=>[]) || []; pc.forEach(x=>S.phones[x.name]=x.phone); }
   S.codeNames = new Set();
   if (isAdmin()){ const pl = await rest("rpc/admin_list_people",{method:"POST",body:{}}).catch(()=>[]) || []; pl.forEach(x=>S.codeNames.add(x.name)); }
+  S.league = await fetch("standings.json?t="+Math.floor(Date.now()/600000)).then(r=>r.ok?r.json():null).catch(()=>null);
   S.gear = await rest("gear_types?select=*&order=sort.asc,id.asc").catch(()=>[]) || [];
   S.sizes = {};
   if (canGames()){ const al = await rest("rpc/get_all_sizes",{method:"POST",body:{p_code:accessCode||null}}).catch(()=>[]) || []; al.forEach(x=>S.sizes[x.player+"|"+x.gear_id]=x.size); }
@@ -507,6 +510,32 @@ function vTeam(which){
     which==="games" ? vGames() : vPlayers(),
   ];
 }
+function leagueOur(){ const L=S.league; if(!L||!L.standings) return null; const i=L.standings.findIndex(t=>t.name.includes(L.teamKey)); return i<0?null:{rank:i+1,t:L.standings[i],n:L.standings.length}; }
+function leagueResult(g){
+  const L=S.league; if(!L||!L.results) return null; const [y,m,d]=g.game_date.split("-"); const ds=d+"/"+m+"/"+y;
+  const r=L.results.find(x=>x.date===ds && typeof x.homeScore==="number" && typeof x.awayScore==="number"); if(!r) return null;
+  const home=r.home.includes(L.teamKey), us=home?r.homeScore:r.awayScore, them=home?r.awayScore:r.homeScore;
+  return {text:us+"-"+them+(us>them?" ניצחון":" הפסד"),win:us>them};
+}
+function leagueCard(){
+  const o=leagueOur(); if(!o) return null;
+  return el("button",{class:"card",style:"width:100%;text-align:right;cursor:pointer;border-color:var(--brand)",onclick:()=>go("league")},
+    el("div",{class:"row",style:"justify-content:space-between"},
+      el("strong",{},"מקום "+o.rank+" בליגה (מתוך "+o.n+")"),el("span",{class:"back",style:"margin:0"},"הטבלה המלאה ›")),
+    el("div",{class:"muted",style:"font-size:14px;margin-top:4px"},o.t.gp+" משחקים · "+o.t.w+" ניצחונות · "+o.t.l+" הפסדים · "+o.t.pts+" נקודות"));
+}
+function vLeague(){
+  const L=S.league; if(!L) return [el("button",{class:"back",onclick:back},"→ חזרה"),el("p",{class:"muted"},"הטבלה לא זמינה כרגע.")];
+  return [
+    el("button",{class:"back",onclick:back},"→ חזרה"),
+    el("h2",{},"טבלת ליגה לאומית ב'"),
+    el("div",{style:"overflow-x:auto"},el("table",{class:"pv lg"},
+      el("thead",{},el("tr",{},["#","קבוצה","מש'","נ'","ה'","הפרש","נק'"].map(h=>el("th",{},h)))),
+      el("tbody",{},L.standings.map((t,i)=>el("tr",{style:t.name.includes(L.teamKey)?"font-weight:800":""},
+        [i+1,t.name,t.gp,t.w,t.l,(t.pf-t.pa>0?"+":"")+(t.pf-t.pa),t.pts].map((v,k)=>el("td",{style:t.name.includes(L.teamKey)?"background:var(--chip)":""},String(v)))))))),
+    el("p",{class:"muted",style:"font-size:13px"},"הנתונים מהפורטל של כדורסל בכיסאות גלגלים, מתעדכנים כל שעה."+(L.lastSync?" עדכון אחרון של הפורטל: "+L.lastSync+".":"")+" לא לכל הקבוצות אותו מספר משחקים, ולכן המקום יכול להשתנות."),
+  ];
+}
 function gameCard(g,past){
   const d = new Date(g.game_date+"T12:00:00");
   return el("div",{class:"card game"+(past?" past":"")},
@@ -515,7 +544,7 @@ function gameCard(g,past){
       el("div",{style:"font-weight:700"},g.opponent ? "נגד "+g.opponent : "משחק", g.round ? el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," · מחזור "+g.round) : null),
       g.location ? el("div",{class:"row",style:"font-size:14px"},el("span",{class:"muted"},g.location),
         el("a",{class:"back",style:"font-size:14px;margin:0",href:"https://waze.com/ul?navigate=yes&q="+encodeURIComponent(g.location),target:"_blank",rel:"noopener"},"ניווט")) : null,
-      g.result ? el("div",{style:"font-size:14px;font-weight:700"},"תוצאה: "+g.result) : null,
+      g.result ? el("div",{style:"font-size:14px;font-weight:700"},"תוצאה: "+g.result) : (()=>{ const lr=leagueResult(g); return lr ? el("div",{style:"font-size:14px;font-weight:700;color:"+(lr.win?"var(--ok)":"var(--bad)")},"תוצאה: "+lr.text) : null; })(),
       g.notes ? el("div",{class:"muted",style:"font-size:14px;white-space:pre-line"},g.notes) : null,
       canGames() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editGame",g.id)},"עריכה") : null));
 }
@@ -523,6 +552,7 @@ function vGames(){
   const t = todayIso();
   const up = S.games.filter(g=>g.game_date>=t), past = S.games.filter(g=>g.game_date<t).reverse();
   return [
+    leagueCard(),
     up.length ? up.map(g=>gameCard(g,false)) : el("p",{class:"muted center"},"אין משחקים קרובים ברשימה"),
     canGames() ? el("button",{class:"btn full",onclick:()=>go("editGame",null)},"+ משחק חדש") : null,
     past.length ? el("button",{class:"btn ghost full",style:"margin-top:10px",onclick:()=>{S.showPast=!S.showPast;render();}}, S.showPast?"הסתר משחקים קודמים":"משחקים קודמים ("+past.length+")") : null,
@@ -746,6 +776,7 @@ function vSizes(name){
       el("button",{class:"btn full",onclick:()=>{ try{localStorage.setItem("gw_me",name);}catch(e){} render(); }},"אני "+name)) : null,
     st.map && canEdit ? (S.gear||[]).map(g=>el("div",{class:"card"},
       el("label",{class:"l",style:"margin-top:0"},g.name),
+      g.hint ? el("p",{class:"muted",style:"font-size:14px;margin:0 0 8px"},g.hint) : null,
       el("select",{class:"i",onchange:async e=>{
         const v=e.target.value;
         try{ await rest("rpc/set_size",{method:"POST",body:{p_player:name,p_gear:g.id,p_size:v||null}});
@@ -760,7 +791,7 @@ function vSizes(name){
   ];
 }
 function vGear(){
-  const st = S.gearEdit = S.gearEdit || {id:null,name:"",sizes:""};
+  const st = S.gearEdit = S.gearEdit || {id:null,name:"",sizes:"",hint:""};
   const reload = async()=>{ S.gear = await rest("gear_types?select=*&order=sort.asc,id.asc").catch(()=>S.gear)||[]; };
   const parse = t=>[...new Set(String(t).split(/[,\n]/).map(x=>x.trim()).filter(Boolean))];
   return [
@@ -769,18 +800,20 @@ function vGear(){
     el("p",{class:"muted"},"כל פריט (חולצת חימום, סוודר, מכנסיים ועוד) עם רשימת המידות שלו. השחקנים בוחרים מתוך הרשימה."),
     (S.gear||[]).map(g=>el("div",{class:"card row",style:"justify-content:space-between"},
       el("div",{},el("strong",{},g.name),el("div",{class:"muted",style:"font-size:13px;direction:ltr;text-align:right"},(g.sizes||[]).join(", "))),
-      el("button",{class:"btn ghost sm",onclick:()=>{ st.id=g.id; st.name=g.name; st.sizes=(g.sizes||[]).join(", "); render(); }},"עריכה"))),
+      el("button",{class:"btn ghost sm",onclick:()=>{ st.id=g.id; st.name=g.name; st.sizes=(g.sizes||[]).join(", "); st.hint=g.hint||""; render(); }},"עריכה"))),
     el("h3",{},st.id?"עריכת פריט":"פריט חדש"),
     el("label",{class:"l"},"שם הפריט"),
     el("input",{class:"i",value:st.name,oninput:e=>st.name=e.target.value}),
     el("label",{class:"l"},"מידות, מופרדות בפסיק"),
     el("textarea",{class:"i",rows:2,style:"direction:ltr",placeholder:"XS, S, M, L, XL, 2XL",oninput:e=>st.sizes=e.target.value},st.sizes),
+    el("label",{class:"l"},"הסבר לשחקנים (לא חובה)"),
+    el("textarea",{class:"i",rows:2,placeholder:"למשל: אם אין מידה מתאימה, בחר את הגדולה או הקטנה ביותר",oninput:e=>st.hint=e.target.value},st.hint||""),
     el("div",{style:"height:12px"}),
     el("button",{class:"btn full",onclick:async()=>{
-      const name=st.name.trim(), sizes=parse(st.sizes); if(!name||!sizes.length){ toast("חסר שם או מידות"); return; }
+      const name=st.name.trim(), sizes=parse(st.sizes), hint=st.hint.trim()||null; if(!name||!sizes.length){ toast("חסר שם או מידות"); return; }
       try{
-        if (st.id) await rest("gear_types?id=eq."+st.id,{method:"PATCH",body:{name,sizes}});
-        else await rest("gear_types",{method:"POST",body:{name,sizes,sort:(S.gear||[]).length+1}});
+        if (st.id) await rest("gear_types?id=eq."+st.id,{method:"PATCH",body:{name,sizes,hint}});
+        else await rest("gear_types",{method:"POST",body:{name,sizes,hint,sort:(S.gear||[]).length+1}});
         await reload(); S.gearEdit=null; toast("נשמר"); render();
       }catch(e){ toast("השמירה נכשלה. השם כבר קיים?"); }
     }},"שמירה"),
@@ -852,7 +885,7 @@ function render(keepFocus){
   if (!S.loaded) content = el("p",{class:"center muted"},"טוען...");
   else if (S.view){
     const [v,id] = S.view;
-    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,report:vReport,sizes:vSizes,gear:vGear,export:vExport}[v](id);
+    content = {chair:vChair,editChair:vEditChair,editStock:vEditStock,login:vLogin,fields:vFields,editGame:vEditGame,editPlayer:vEditPlayer,access:vAccess,report:vReport,league:vLeague,sizes:vSizes,gear:vGear,export:vExport}[v](id);
   } else content = {games:()=>vTeam("games"),players:()=>vTeam("players"),chairs:vChairs,issues:vIssues,stock:vStock}[S.tab]();
   app.replaceChildren(...[content,
     !S.view && !canGames() ? el("p",{class:"center",style:"margin-top:28px"},el("button",{class:"back muted",style:"font-weight:400;font-size:13px",onclick:()=>go("login")},"כניסה לעריכה")) : null].flat(Infinity).filter(Boolean));
