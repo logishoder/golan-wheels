@@ -677,7 +677,8 @@ function gameCard(g,past){
 }
 function vGames(){
   const t = todayIso();
-  const up = S.games.filter(g=>g.game_date>=t), past = S.games.filter(g=>g.game_date<t).reverse();
+  const done = g=>g.game_date<t || !!g.result || !!leagueResult(g);
+  const up = S.games.filter(g=>!done(g)), past = S.games.filter(done).reverse();
   return [
     leagueCard(),
     vEvents(),
