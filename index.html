@@ -621,7 +621,7 @@ function gameResult(g){
   return el("div",{style:"font-size:14px;font-weight:700;color:"+col},"תוצאה: "+g.result);
 }
 function resultEntry(g){
-  if(S.resFor!==g.id) return el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>{S.resFor=g.id;render();}},g.result?"שינוי תוצאה":"הזן תוצאה");
+  if(S.resFor!==g.id) return el("button",{class:"btn ghost sm",onclick:()=>{S.resFor=g.id;render();}},g.result?"שינוי תוצאה":"הזן תוצאה");
   let us="",them="";
   const num=(ph,set)=>el("input",{class:"i",type:"number",inputmode:"numeric",placeholder:ph,style:"width:80px;margin:0",oninput:e=>set(e.target.value)});
   return el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:6px"},
@@ -635,7 +635,7 @@ function resultEntry(g){
         S.games=S.games.map(x=>x.id===saved.id?saved:x); S.resFor=null; toast("נשמר"); render();
       }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
     }},"שמירה"),
-    el("button",{class:"back",style:"margin:0",onclick:()=>{S.resFor=null;render();}},"ביטול"));
+    el("button",{class:"btn ghost sm",onclick:()=>{S.resFor=null;render();}},"ביטול"));
 }
 function gameCard(g,past){
   const d = new Date(g.game_date+"T12:00:00");
@@ -646,9 +646,10 @@ function gameCard(g,past){
       g.location ? el("div",{class:"row",style:"font-size:14px"},el("span",{class:"muted"},g.location),
         el("a",{class:"back",style:"font-size:14px;margin:0",href:"https://waze.com/ul?navigate=yes&q="+encodeURIComponent(g.location),target:"_blank",rel:"noopener"},"ניווט")) : null,
       gameResult(g),
-      canGames() && g.game_date<=todayIso() && !leagueResult(g) ? resultEntry(g) : null,
       g.notes ? el("div",{class:"muted",style:"font-size:14px;white-space:pre-line"},g.notes) : null,
-      canGames() ? el("button",{class:"back",style:"font-size:14px;margin:2px 0 0",onclick:()=>go("editGame",g.id)},"עריכה") : null));
+      canGames() ? el("div",{class:"row",style:"gap:8px;flex-wrap:wrap;margin-top:8px"},
+        g.game_date<=todayIso() && !leagueResult(g) ? resultEntry(g) : null,
+        S.resFor===g.id ? null : el("button",{class:"btn ghost sm",onclick:()=>go("editGame",g.id)},"עריכה")) : null));
 }
 function vGames(){
   const t = todayIso();
