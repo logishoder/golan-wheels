@@ -521,9 +521,14 @@ function leagueRows(){
   const rows=L.standings.map(t=>Object.assign({},t)); let adj=0;
   const us=rows.find(t=>t.name.includes(L.teamKey)), today=todayIso();
   if(us) (S.games||[]).forEach(g=>{
-    const m=/(\d+)\s*-\s*(\d+)/.exec(g.result||""); if(!m||g.game_date>today||leagueResult(g)) return;
+    const tech=/טכני/.test(g.result||""), m=/(\d+)\s*-\s*(\d+)/.exec(g.result||""); if((!m&&!tech)||g.game_date>today||leagueResult(g)) return;
     const o=normTeam(g.opponent); if(!o) return;
     const opp=rows.find(t=>t!==us&&(()=>{const n=normTeam(t.name);return n&&(n.includes(o)||o.includes(n));})()); if(!opp) return;
+    if(tech){
+      const w=/ניצחון/.test(g.result); us.gp++; opp.gp++;
+      if(w){us.w++;us.pts+=2;opp.l++;}else{us.l++;opp.w++;opp.pts+=2;}
+      adj++; return;
+    }
     const a=+m[1], b=+m[2], win=a>b;
     us.gp++; us.pf+=a; us.pa+=b; opp.gp++; opp.pf+=b; opp.pa+=a;
     if(win){us.w++;us.pts+=2;opp.l++;opp.pts+=1;}else{us.l++;us.pts+=1;opp.w++;opp.pts+=2;}
@@ -558,7 +563,7 @@ function gameTimes(g){
 }
 function upcomingEvents(){
   const out=[], now=new Date(), todayS=todayIso(), nowMin=now.getHours()*60+now.getMinutes();
-  const todays=S.games.filter(g=>g.game_date===todayS);
+  const todays=S.games.filter(g=>g.game_date===todayS&&!/טכני/.test(g.result||""));
   todays.forEach(g=>{ const t=gameTimes(g), st=toMin(g.game_time);
     const close = t && t.depart ? toMin(t.depart)+30 : (st==null?1440:st+30);
     out.push({key:"g|"+g.id,kind:"game",date:g.game_date,time:g.game_time||"",title:"משחק נגד "+(g.opponent||""),game:g,times:t,locked:nowMin>close}); });
@@ -635,24 +640,25 @@ function gameResult(g){
   const lr=leagueResult(g);
   if(lr) return el("div",{style:"font-size:14px;font-weight:700;color:"+(lr.win?"var(--ok)":"var(--bad)")},"תוצאה: "+lr.text);
   if(!g.result) return null;
-  const m=/(\d+)\s*-\s*(\d+)/.exec(g.result), col=m?(+m[1]>+m[2]?"var(--ok)":"var(--bad)"):"inherit";
+  const m=/(\d+)\s*-\s*(\d+)/.exec(g.result), col=m?(+m[1]>+m[2]?"var(--ok)":"var(--bad)"):(/ניצחון/.test(g.result)?"var(--ok)":/הפסד/.test(g.result)?"var(--bad)":"inherit");
   return el("div",{style:"font-size:14px;font-weight:700;color:"+col},"תוצאה: "+g.result);
 }
 function resultEntry(g){
   if(S.resFor!==g.id) return el("button",{class:"btn ghost sm",onclick:()=>{S.resFor=g.id;render();}},g.result?"שינוי תוצאה":"הזן תוצאה");
   let us="",them="";
   const num=(ph,set)=>el("input",{class:"i",type:"number",inputmode:"numeric",placeholder:ph,style:"width:80px;margin:0",oninput:e=>set(e.target.value)});
-  return el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:6px"},
-    num("אנחנו",v=>us=v), el("span",{},"-"), num("יריבה",v=>them=v),
-    el("button",{class:"btn sm",onclick:async e=>{
-      if(us===""||them===""){ toast("חסר מספר"); return; }
+  const save=async(e,text)=>{
       e.target.disabled=true;
       try{
-        const res=await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:g.id,p_date:g.game_date,p_time:g.game_time||null,p_opponent:g.opponent||null,p_location:g.location||null,p_notes:g.notes||null,p_result:us+"-"+them,...(g.round?{p_round:g.round}:{})}});
+        const res=await rest("rpc/save_game",{method:"POST",body:{p_code:accessCode,p_id:g.id,p_date:g.game_date,p_time:g.game_time||null,p_opponent:g.opponent||null,p_location:g.location||null,p_notes:g.notes||null,p_result:text,...(g.round?{p_round:g.round}:{})}});
         const saved=Array.isArray(res)?res[0]:res;
         S.games=S.games.map(x=>x.id===saved.id?saved:x); S.resFor=null; toast("נשמר"); render();
       }catch(err){ toast("השמירה נכשלה"); e.target.disabled=false; }
-    }},"שמירה"),
+  };
+  return el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:6px"},
+    num("אנחנו",v=>us=v), el("span",{},"-"), num("יריבה",v=>them=v),
+    el("button",{class:"btn sm",onclick:e=>{ if(us===""||them===""){ toast("חסר מספר"); return; } save(e,us+"-"+them); }},"שמירה"),
+    el("button",{class:"btn ghost sm",onclick:e=>{ if(confirm("לסמן ניצחון טכני?")) save(e,"ניצחון טכני"); }},"ניצחון טכני"),
     el("button",{class:"btn ghost sm",onclick:()=>{S.resFor=null;render();}},"ביטול"));
 }
 function gameCard(g,past){
