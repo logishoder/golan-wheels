@@ -516,7 +516,23 @@ function vTeam(which){
     which==="games" ? vGames() : vPlayers(),
   ];
 }
-function leagueOur(){ const L=S.league; if(!L||!L.standings) return null; const i=L.standings.findIndex(t=>t.name.includes(L.teamKey)); return i<0?null:{rank:i+1,t:L.standings[i],n:L.standings.length}; }
+function leagueRows(){
+  const L=S.league; if(!L||!L.standings) return null;
+  const rows=L.standings.map(t=>Object.assign({},t)); let adj=0;
+  const us=rows.find(t=>t.name.includes(L.teamKey)), today=todayIso();
+  if(us) (S.games||[]).forEach(g=>{
+    const m=/(\d+)\s*-\s*(\d+)/.exec(g.result||""); if(!m||g.game_date>today||leagueResult(g)) return;
+    const o=normTeam(g.opponent); if(!o) return;
+    const opp=rows.find(t=>t!==us&&(()=>{const n=normTeam(t.name);return n&&(n.includes(o)||o.includes(n));})()); if(!opp) return;
+    const a=+m[1], b=+m[2], win=a>b;
+    us.gp++; us.pf+=a; us.pa+=b; opp.gp++; opp.pf+=b; opp.pa+=a;
+    if(win){us.w++;us.pts+=2;opp.l++;opp.pts+=1;}else{us.l++;us.pts+=1;opp.w++;opp.pts+=2;}
+    adj++;
+  });
+  if(adj) rows.map((t,i)=>[t,i]).sort((x,y)=>y[0].pts-x[0].pts||x[1]-y[1]).forEach((x,i)=>rows[i]=x[0]);
+  return {rows,adj};
+}
+function leagueOur(){ const R=leagueRows(); if(!R) return null; const L=S.league, i=R.rows.findIndex(t=>t.name.includes(L.teamKey)); return i<0?null:{rank:i+1,t:R.rows[i],n:R.rows.length}; }
 const normTeam = x=>String(x||"").replace(/[\s"'״׳\-–.]+/g,"");
 function portalGame(g, list){
   const o=normTeam(g.opponent), key=S.league.teamKey; if(!o) return null;
@@ -603,12 +619,14 @@ function leagueCard(){
 }
 function vLeague(){
   const L=S.league; if(!L) return [el("button",{class:"back",onclick:back},"→ חזרה"),el("p",{class:"muted"},"הטבלה לא זמינה כרגע.")];
+  const R=leagueRows();
   return [
     el("button",{class:"back",onclick:back},"→ חזרה"),
     el("h2",{},"טבלת ליגה לאומית ב'"),
+    R.adj ? el("p",{class:"muted",style:"font-size:13px;margin:0 0 8px"},"כולל תוצאות שהוזנו ידנית ועוד לא פורסמו בליגה ("+R.adj+")") : null,
     el("div",{style:"overflow-x:auto"},el("table",{class:"pv lg"},
       el("thead",{},el("tr",{},["#","קבוצה","מש'","נ'","ה'","הפרש","נק'"].map(h=>el("th",{},h)))),
-      el("tbody",{},L.standings.map((t,i)=>el("tr",{style:t.name.includes(L.teamKey)?"font-weight:800":""},
+      el("tbody",{},R.rows.map((t,i)=>el("tr",{style:t.name.includes(L.teamKey)?"font-weight:800":""},
         [i+1,t.name,t.gp,t.w,t.l,(t.pf-t.pa>0?"+":"")+(t.pf-t.pa),t.pts].map((v,k)=>el("td",{style:t.name.includes(L.teamKey)?"background:var(--chip)":""},String(v)))))))),
     el("p",{class:"muted",style:"font-size:13px"},"הנתונים מהפורטל של כדורסל בכיסאות גלגלים, מתעדכנים כל שעה."+(L.lastSync?" עדכון אחרון של הפורטל: "+L.lastSync+".":"")+" לא לכל הקבוצות אותו מספר משחקים, ולכן המקום יכול להשתנות."),
   ];
