@@ -661,7 +661,13 @@ function resultEntry(g){
     el("button",{class:"btn ghost sm",onclick:e=>{ if(confirm("לסמן ניצחון טכני?")) save(e,"ניצחון טכני"); }},"ניצחון טכני"),
     el("button",{class:"btn ghost sm",onclick:()=>{S.resFor=null;render();}},"ביטול"));
 }
-function gameCard(g,past){
+function gameTimesLine(g){
+  const t=gameTimes(g); if(!t) return null;
+  const txt = t.kind==="home" ? "התאספות באולם: "+t.meet
+    : t.unknown ? "זמני נסיעה: לא ידוע, יש לתאם" : "התאספות: "+t.meet+" · יציאה: "+t.depart;
+  return el("div",{style:"font-size:14px;font-weight:700;color:var(--brand)"},txt);
+}
+function gameCard(g,past,next){
   const d = new Date(g.game_date+"T12:00:00");
   return el("div",{class:"card game"+(past?" past":"")},
     el("div",{class:"date"},el("span",{},"יום "+DAYS[d.getDay()]),el("b",{},d.getDate()+"."+(d.getMonth()+1)),el("span",{},g.game_time||"")),
@@ -669,6 +675,7 @@ function gameCard(g,past){
       el("div",{style:"font-weight:700"},g.opponent ? "נגד "+g.opponent : "משחק", g.round ? el("span",{class:"muted",style:"font-size:13px;font-weight:400"}," · מחזור "+g.round) : null),
       g.location ? el("div",{class:"row",style:"font-size:14px"},el("span",{class:"muted"},g.location),
         el("a",{class:"back",style:"font-size:14px;margin:0",href:"https://waze.com/ul?navigate=yes&q="+encodeURIComponent(g.location),target:"_blank",rel:"noopener"},"ניווט")) : null,
+      next ? gameTimesLine(g) : null,
       gameResult(g),
       g.notes ? el("div",{class:"muted",style:"font-size:14px;white-space:pre-line"},g.notes) : null,
       canGames() ? el("div",{class:"row",style:"gap:8px;flex-wrap:wrap;margin-top:8px"},
@@ -682,7 +689,7 @@ function vGames(){
   return [
     leagueCard(),
     vEvents(),
-    up.length ? up.map(g=>gameCard(g,false)) : el("p",{class:"muted center"},"אין משחקים קרובים ברשימה"),
+    up.length ? up.map((g,i)=>gameCard(g,false,i===0)) : el("p",{class:"muted center"},"אין משחקים קרובים ברשימה"),
     canGames() ? el("button",{class:"btn full",onclick:()=>go("editGame",null)},"+ משחק חדש") : null,
     past.length ? el("button",{class:"btn ghost full",style:"margin-top:10px",onclick:()=>{S.showPast=!S.showPast;render();}}, S.showPast?"הסתר משחקים קודמים":"משחקים קודמים ("+past.length+")") : null,
     S.showPast ? [el("div",{style:"height:10px"}), past.map(g=>gameCard(g,true))] : null,
