@@ -220,7 +220,6 @@ async function load(){
   S.codeNames = new Set();
   if (isAdmin()){ const pl = await rest("rpc/admin_list_people",{method:"POST",body:{}}).catch(()=>[]) || []; pl.forEach(x=>S.codeNames.add(x.name)); }
   S.league = await fetch("standings.json?t="+Math.floor(Date.now()/600000)).then(r=>r.ok?r.json():null).catch(()=>null);
-  S.att = await rest("attendance?select=event_key,player,answer").catch(()=>[]) || [];
   S.off = new Set(((await rest("events_off?select=day").catch(()=>[])) || []).map(x=>x.day));
   S.gear = await rest("gear_types?select=*&order=sort.asc,id.asc").catch(()=>[]) || [];
   S.sizes = {};
@@ -573,32 +572,10 @@ function upcomingEvents(){
 }
 function vEvents(){
   const evs=upcomingEvents(); if(!evs.length) return null;
-  let me=null; try{ me=localStorage.getItem("gw_me"); }catch(e){}
-  const mgr=canGames(), actor = mgr ? (S.proxy||me) : me;
-  const answer=async(key,val)=>{
-    if(!actor){ toast(mgr?"קודם בחר בשם מי לענות":"קודם בחר מי אתה"); return; }
-    if((evs.find(e=>e.key===key)||{}).locked){ toast("הסקר ננעל"); return; }
-    const cur=(S.att.find(a=>a.event_key===key&&a.player===actor)||{}).answer, nv=cur===val?null:val;
-    try{ await rest("rpc/set_attendance",{method:"POST",body:{p_key:key,p_player:actor,p_answer:nv}});
-      S.att=S.att.filter(a=>!(a.event_key===key&&a.player===actor)); if(nv) S.att.push({event_key:key,player:actor,answer:nv}); render(); }
-    catch(e){ toast("השמירה נכשלה. הרצת את עדכון 12?"); }
-  };
-  const names=S.players.map(p=>p.name).sort((a,b)=>a.localeCompare(b,"he"));
-  const LBL={yes:"מגיע",no:"לא מגיע",later:"אעדכן בהמשך"};
   return el("div",{style:"margin-bottom:6px"},
     el("h3",{style:"margin:0 0 8px"},"היום"),
-    mgr ? el("div",{class:"card"},
-        el("label",{class:"l",style:"margin-top:0"},"ענה בשם"),
-        el("select",{class:"i",onchange:e=>{ S.proxy=e.target.value||null; render(); }},
-          el("option",{value:""},me?"אני ("+me+")":"בחר שחקן"), names.filter(n=>n!==me).map(n=>el("option",{value:n,selected:n===S.proxy},n))),
-        el("button",{class:"back",style:"font-size:13px;margin:8px 0 0;font-weight:400;text-decoration:underline",onclick:()=>{ const u=location.origin+location.pathname+"?resetme=1"; try{ navigator.clipboard.writeText(u); toast("הקישור לאיפוס שם הועתק"); }catch(x){ toast(u); } }},"העתקת קישור לאיפוס שם של שחקן שטעה"))
-    : me ? el("div",{class:"muted",style:"font-size:14px;margin-bottom:8px"},"עונה בתור: "+me)
-      : el("div",{class:"card",style:"border-color:var(--brand)"},
-          el("div",{style:"font-weight:700;margin-bottom:6px"},"בחר את שמך, פעם אחת בלבד"),
-          el("select",{class:"i",onchange:e=>{ if(!e.target.value) return; try{ localStorage.setItem("gw_me",e.target.value); }catch(x){} render(); }},
-            el("option",{value:""},"בחר שם"), names.map(n=>el("option",{value:n},n)))),
     evs.map(ev=>{
-      const d=new Date(ev.date+"T12:00:00"), rows=S.att.filter(a=>a.event_key===ev.key), mine=(rows.find(a=>a.player===actor)||{}).answer;
+      const d=new Date(ev.date+"T12:00:00");
       const timeLine = ev.kind==="training" ? "בשעה "+ev.time
         : ev.times && ev.times.kind==="home" ? "משחק בבית ב-"+ev.time+" · התייצבות באולם ב-"+ev.times.meet
         : ev.times && ev.times.depart ? "משחק חוץ ב-"+ev.time+" · יציאה "+ev.times.depart+" · התייצבות "+ev.times.meet+" (חישוב משוער)"
@@ -606,11 +583,6 @@ function vEvents(){
       return el("div",{class:"card",style:ev.off?"opacity:.6":""},
         el("div",{style:"font-weight:700"},ev.title+" · יום "+DAYS[d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)),
         el("div",{class:"muted",style:"font-size:14px"},ev.off?"האימון בוטל":timeLine),
-        ev.locked&&!ev.off ? el("div",{class:"muted",style:"font-size:13px;margin-top:6px"},"הסקר ננעל, אי אפשר לשנות תשובה.") : null,
-        !ev.off ? el("div",{class:"row",style:"gap:6px;margin-top:8px;flex-wrap:wrap;"+(ev.locked?"opacity:.5;pointer-events:none":"")},
-          ["yes","no","later"].map(v=>el("button",{class:"chipbtn"+(mine===v?"":" ghostchip"),style:mine===v?"background:var(--brand);color:var(--brand-ink)":"",onclick:()=>answer(ev.key,v)},LBL[v]))) : null,
-        !ev.off ? ["yes","no","later"].map(v=>{ const l=rows.filter(a=>a.answer===v).map(a=>a.player); return l.length ? el("div",{style:"font-size:14px;margin-top:6px"},el("strong",{},LBL[v]+" ("+l.length+"): "),l.join(", ")) : null; }) : null,
-        !ev.off ? (()=>{ const un=names.filter(n=>!rows.find(a=>a.player===n)); return un.length ? el("details",{class:"hd"},el("summary",{},"לא ענו ("+un.length+")"),el("div",{style:"font-size:14px"},un.join(", "))) : null; })() : null,
         ev.kind==="training"&&canGames() ? el("button",{class:"back",style:"font-size:14px;margin:8px 0 0",onclick:async()=>{
           try{ await rest("rpc/set_event_off",{method:"POST",body:{p_code:accessCode||null,p_day:ev.date,p_off:!ev.off}}); if(ev.off) S.off.delete(ev.date); else S.off.add(ev.date); render(); }catch(e){ toast("הפעולה נכשלה"); } }},ev.off?"ביטול הביטול":"ביטול אימון זה") : null);
     }));
